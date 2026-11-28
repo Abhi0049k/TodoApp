@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LocalDatabase } from './database';
 import { TaskRepository } from './task-repository';
+import { shouldAutoImportCalendarEvent } from '../services/google-calendar';
 
 describe('TaskRepository lifecycle and rollover engine', () => {
   let db: LocalDatabase;
@@ -98,5 +99,77 @@ describe('TaskRepository lifecycle and rollover engine', () => {
 
     const analytics = repo.getAnalytics('2026-11-28');
     expect(analytics.totalFocusMinutesThisWeek).toBe(25);
+  });
+
+  it('schedules tasks created from future calendar events on the event date, not today', () => {
+    const today = '2026-11-28';
+    const decFifth = '2026-12-05';
+
+    repo.upsertCalendarEventsInRange(today, '2026-12-28', [
+      {
+        id: 'gcal-dec5-demo',
+        title: 'Product Launch Review',
+        description: 'Review launch checklist',
+        startIso: '2026-12-05T14:00:00',
+        endIso: '2026-12-05T15:00:00',
+        date: decFifth,
+        allDay: false,
+        htmlLink: '',
+        linkedTaskId: null,
+        updatedAt: '2026-11-28T10:00:00.000Z',
+      },
+    ]);
+
+    const task = repo.createTaskFromCalendarEvent('gcal-dec5-demo', 'day_bound');
+
+    expect(task.scheduledDate).toBe(decFifth);
+    expect(task.originalDate).toBe(decFifth);
+    expect(task.scheduledStart).toBe('14:00');
+    expect(task.scheduledEnd).toBe('15:00');
+    expect(repo.getTasksForDate(today)).toHaveLength(0);
+    expect(repo.getTasksForDate(decFifth)).toHaveLength(1);
+    expect(repo.getUpcomingCalendarEvents(today)).toHaveLength(1);
+  });
+
+  it('auto-imports only created or accepted calendar events (skips declined/unresponded)', () => {
+    expect(
+      shouldAutoImportCalendarEvent({
+        id: '1',
+        creator: { self: true },
+        attendees: [{ self: true, responseStatus: 'accepted' }],
+      }),
+    ).toBe(true);
+
+    expect(
+      shouldAutoImportCalendarEvent({
+        id: '2',
+        creator: { self: false },
+        attendees: [{ self: true, responseStatus: 'accepted' }],
+      }),
+    ).toBe(true);
+
+    expect(
+      shouldAutoImportCalendarEvent({
+        id: '3',
+        creator: { self: false },
+        attendees: [{ self: true, responseStatus: 'declined' }],
+      }),
+    ).toBe(false);
+
+    expect(
+      shouldAutoImportCalendarEvent({
+        id: '4',
+        creator: { self: false },
+        attendees: [{ self: true, responseStatus: 'needsAction' }],
+      }),
+    ).toBe(false);
+
+    expect(
+      shouldAutoImportCalendarEvent({
+        id: '5',
+        status: 'cancelled',
+        creator: { self: true },
+      }),
+    ).toBe(false);
   });
 });

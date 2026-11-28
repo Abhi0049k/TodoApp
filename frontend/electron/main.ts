@@ -316,6 +316,9 @@ function registerIpcHandlers(): void {
   });
   ipcMain.handle('gcal:sync', (_e, date: string) => gcal!.syncDate(date));
   ipcMain.handle('gcal:getEvents', (_e, date: string) => repo!.getCalendarEventsForDate(date));
+  ipcMain.handle('gcal:getUpcomingEvents', (_e, afterDate: string) =>
+    repo!.getUpcomingCalendarEvents(afterDate),
+  );
   ipcMain.handle('gcal:pushTask', (_e, taskId: string) => {
     const task = repo!.getTaskById(taskId);
     if (!task) {
@@ -324,26 +327,7 @@ function registerIpcHandlers(): void {
     return gcal!.pushTaskToCalendar(task);
   });
   ipcMain.handle('gcal:createTaskFromEvent', (_e, eventId: string, lifecycle: TaskLifecycle) => {
-    const ev = repo!.getCalendarEventById(eventId);
-    if (!ev) {
-      throw new Error('Calendar event not found');
-    }
-    const start = new Date(ev.startIso);
-    const end = new Date(ev.endIso);
-    const estMinutes = Math.max(15, Math.round((end.getTime() - start.getTime()) / 60_000));
-    const pad = (n: number) => String(n).padStart(2, '0');
-    const task = repo!.createTask({
-      title: ev.title,
-      notes: ev.description,
-      lifecycle,
-      scheduledDate: ev.date,
-      scheduledStart: ev.allDay ? null : `${pad(start.getHours())}:${pad(start.getMinutes())}`,
-      scheduledEnd: ev.allDay ? null : `${pad(end.getHours())}:${pad(end.getMinutes())}`,
-      estimatedMinutes: ev.allDay ? 30 : estMinutes,
-      googleEventId: ev.id,
-      category: 'Meetings',
-    });
-    repo!.linkCalendarEventToTask(ev.id, task.id);
+    const task = repo!.createTaskFromCalendarEvent(eventId, lifecycle);
     notifySyncedMutation();
     return task;
   });
@@ -426,7 +410,10 @@ app.whenReady().then(async () => {
   const dbPath = path.join(app.getPath('userData'), 'focusflow.db');
   db = await LocalDatabase.open(dbPath);
   repo = new TaskRepository(db);
-  gcal = new GoogleCalendarService(repo);
+  gcal = new GoogleCalendarService(repo, () => {
+    lanSync?.broadcastDataChanged();
+    mainWindow?.webContents.send('app:remote-sync-update');
+  });
   gemini = new GeminiAssistantService(repo, () => {
     lanSync?.broadcastDataChanged();
   });

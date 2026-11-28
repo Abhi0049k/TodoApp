@@ -82,12 +82,14 @@ const FocusTimerBar: FC<FocusTimerBarProps> = ({
 
   if (timer.finishedPromptTask) {
     return (
-      <div className="min-h-16 bg-emerald-950/90 border-t border-emerald-500/40 px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-3">
+      <div className="min-h-16 bg-emerald-50 dark:bg-emerald-950/90 border-t border-emerald-300 dark:border-emerald-500/40 px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+          <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
           <div className="truncate">
-            <div className="text-xs font-semibold text-emerald-200">Focus session complete!</div>
-            <div className="text-xs text-emerald-300/80 truncate">
+            <div className="text-xs font-semibold text-emerald-900 dark:text-emerald-200">
+              Focus session complete!
+            </div>
+            <div className="text-xs text-emerald-700 dark:text-emerald-300/80 truncate">
               Finished block for &ldquo;{timer.finishedPromptTask.title}&rdquo;
             </div>
           </div>
@@ -108,7 +110,7 @@ const FocusTimerBar: FC<FocusTimerBarProps> = ({
           <button
             type="button"
             onClick={() => onExtendMinutes(10)}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 text-xs font-medium"
           >
             <Plus className="w-3.5 h-3.5" />
             10m
@@ -116,7 +118,7 @@ const FocusTimerBar: FC<FocusTimerBarProps> = ({
           <button
             type="button"
             onClick={onStartBreak}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 text-xs font-medium"
           >
             <Coffee className="w-3.5 h-3.5" />
             Break
@@ -124,7 +126,7 @@ const FocusTimerBar: FC<FocusTimerBarProps> = ({
           <button
             type="button"
             onClick={onDismissPrompt}
-            className="px-2 py-1.5 text-xs text-zinc-400 hover:text-zinc-200"
+            className="px-2 py-1.5 text-xs text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200"
           >
             Dismiss
           </button>

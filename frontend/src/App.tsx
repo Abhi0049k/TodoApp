@@ -49,6 +49,7 @@ const App: FC = () => {
   const [archiveTasks, setArchiveTasks] = useState<Task[]>([]);
   const [recurringTemplates, setRecurringTemplates] = useState<RecurringTemplate[]>([]);
   const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>([]);
+  const [upcomingCalendarEvents, setUpcomingCalendarEvents] = useState<CalendarEvent[]>([]);
   const [focusSessions, setFocusSessions] = useState<FocusSession[]>([]);
   const [analytics, setAnalytics] = useState<AnalyticsSummary | null>(null);
   const [settings, setSettings] = useState<AppSettings>(INITIAL_SETTINGS);
@@ -59,11 +60,12 @@ const App: FC = () => {
 
   const refreshAll = useCallback(
     async (date: string = selectedDate) => {
-      const [t, arch, rec, cal, sess, sets, stats] = await Promise.all([
+      const [t, arch, rec, cal, upcomingCal, sess, sets, stats] = await Promise.all([
         desktopApi.getTasksForDate(date),
         desktopApi.getArchiveTasks(),
         desktopApi.getRecurringTemplates(),
         desktopApi.getCalendarEventsForDate(date),
+        desktopApi.getUpcomingCalendarEvents(date),
         desktopApi.getFocusSessionsForDate(date),
         desktopApi.getSettings(),
         desktopApi.getAnalytics(date),
@@ -72,6 +74,7 @@ const App: FC = () => {
       setArchiveTasks(arch);
       setRecurringTemplates(rec);
       setCalendarEvents(cal);
+      setUpcomingCalendarEvents(upcomingCal);
       setFocusSessions(sess);
       setSettings(sets);
       setAnalytics(stats);
@@ -249,8 +252,23 @@ const App: FC = () => {
         />
 
         <main className="flex-1 flex flex-col overflow-hidden">
-          {/* Top macOS drag strip for main area */}
+          {/* Top macOS drag strip for desktop */}
           <div className="hidden md:block h-5 drag-region shrink-0" />
+
+          {/* Clean mobile top header bar below Android status bar */}
+          <header className="md:hidden flex items-center justify-between px-4 py-2.5 bg-white dark:bg-[#12141a] border-b border-zinc-200 dark:border-zinc-800/80 shrink-0">
+            <div className="flex items-center gap-2">
+              <img src="./app-icon.png" alt="FocusFlow" className="w-6 h-6 rounded-md" />
+              <span className="text-sm font-bold text-zinc-900 dark:text-zinc-100">FocusFlow</span>
+            </div>
+            <button
+              type="button"
+              onClick={handleToggleTheme}
+              className="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[11px] font-medium text-zinc-600 dark:text-zinc-300"
+            >
+              {settings.theme === 'dark' ? 'Light' : 'Dark'}
+            </button>
+          </header>
 
           <div className="flex-1 flex overflow-hidden">
             {activeTab === 'today' && (
@@ -259,6 +277,7 @@ const App: FC = () => {
                 onChangeDate={setSelectedDate}
                 tasks={tasks}
                 calendarEvents={calendarEvents}
+                upcomingCalendarEvents={upcomingCalendarEvents}
                 focusSessions={focusSessions}
                 activeTimerTaskId={timer.state.isRunning ? timer.state.activeTask?.id ?? null : null}
                 settings={settings}

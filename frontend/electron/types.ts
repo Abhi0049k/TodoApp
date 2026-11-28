@@ -253,6 +253,7 @@ export interface DesktopApi {
   disconnectGoogleCalendar: () => Promise<void>;
   syncGoogleCalendar: (date: string) => Promise<{ events: CalendarEvent[]; error?: string }>;
   getCalendarEventsForDate: (date: string) => Promise<CalendarEvent[]>;
+  getUpcomingCalendarEvents: (afterDate: string) => Promise<CalendarEvent[]>;
   pushTaskToCalendar: (taskId: string) => Promise<{ event?: CalendarEvent; error?: string }>;
   createTaskFromEvent: (eventId: string, lifecycle: TaskLifecycle) => Promise<Task>;
 

@@ -20,14 +20,38 @@ const DEFAULT_SYNC_PORT = 47891;
 
 function getLanIpAddress(): string {
   const nets = os.networkInterfaces();
+  const candidates: { name: string; address: string; score: number }[] = [];
+
   for (const name of Object.keys(nets)) {
+    const lower = name.toLowerCase();
+    // Skip VPN, AirDrop/AWDL, loopback, and bridge/docker interfaces
+    if (
+      lower.startsWith('utun') ||
+      lower.startsWith('awdl') ||
+      lower.startsWith('llw') ||
+      lower.startsWith('bridge') ||
+      lower.startsWith('docker') ||
+      lower.startsWith('lo')
+    ) {
+      continue;
+    }
     for (const net of nets[name] ?? []) {
-      if (net.family === 'IPv4' && !net.internal) {
-        return net.address;
+      if (net.family !== 'IPv4' || net.internal) {
+        continue;
       }
+      let score = 0;
+      if (lower === 'en0') score += 100; // Primary macOS Wi-Fi
+      else if (lower === 'en1') score += 80;
+      else if (lower.startsWith('en')) score += 60;
+      if (net.address.startsWith('192.168.')) score += 30;
+      else if (net.address.startsWith('10.')) score += 20;
+      else if (/^172\.(1[6-9]|2\d|3[01])\./.test(net.address)) score += 10;
+      candidates.push({ name, address: net.address, score });
     }
   }
-  return '127.0.0.1';
+
+  candidates.sort((a, b) => b.score - a.score);
+  return candidates[0]?.address ?? '127.0.0.1';
 }
 
 function generatePairingCode(): string {
@@ -299,6 +323,16 @@ export class LanSyncServer {
         break;
       case 'getCalendarEventsForDate':
         result = this.repo.getCalendarEventsForDate(String(params[0] ?? getLocalDateString()));
+        break;
+      case 'getUpcomingCalendarEvents':
+        result = this.repo.getUpcomingCalendarEvents(String(params[0] ?? getLocalDateString()));
+        break;
+      case 'createTaskFromEvent':
+        result = this.repo.createTaskFromCalendarEvent(
+          String(params[0]),
+          (params[1] as 'day_bound' | 'carry_over' | 'recurring') ?? 'day_bound',
+        );
+        mutated = true;
         break;
       case 'getFocusSessionsForDate':
         result = this.repo.getFocusSessionsForDate(String(params[0] ?? getLocalDateString()));

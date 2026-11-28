@@ -44,6 +44,8 @@ const api: DesktopApi = {
   disconnectGoogleCalendar: () => ipcRenderer.invoke('gcal:disconnect'),
   syncGoogleCalendar: (date: string) => ipcRenderer.invoke('gcal:sync', date),
   getCalendarEventsForDate: (date: string) => ipcRenderer.invoke('gcal:getEvents', date),
+  getUpcomingCalendarEvents: (afterDate: string) =>
+    ipcRenderer.invoke('gcal:getUpcomingEvents', afterDate),
   pushTaskToCalendar: (taskId: string) => ipcRenderer.invoke('gcal:pushTask', taskId),
   createTaskFromEvent: (eventId: string, lifecycle: TaskLifecycle) =>
     ipcRenderer.invoke('gcal:createTaskFromEvent', eventId, lifecycle),

@@ -95,11 +95,55 @@ function connectMobileWebSocket(): void {
   }
 }
 
+export function normalizeDesktopUrl(rawInput: string): string {
+  let clean = rawInput.trim().replace(/\/+$/, '');
+  if (!clean) return '';
+  if (!/^https?:\/\//i.test(clean)) {
+    clean = `http://${clean}`;
+  }
+  try {
+    const parsed = new URL(clean);
+    if (!parsed.port) {
+      parsed.port = '47891';
+    }
+    return parsed.origin;
+  } catch {
+    return clean;
+  }
+}
+
+export async function testDesktopConnection(
+  rawUrl: string,
+): Promise<{ ok: boolean; hostName?: string; url: string; error?: string }> {
+  const url = normalizeDesktopUrl(rawUrl);
+  if (!url) {
+    return { ok: false, url: '', error: 'Please enter your Mac IP address (e.g. 192.168.1.12).' };
+  }
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 4500);
+  try {
+    const res = await fetch(`${url}/api/health`, { signal: controller.signal });
+    clearTimeout(timeout);
+    if (!res.ok) {
+      return { ok: false, url, error: `Desktop responded with HTTP ${res.status}.` };
+    }
+    const data = (await res.json()) as { ok?: boolean; hostName?: string };
+    return { ok: Boolean(data.ok), url, hostName: data.hostName ?? 'Desktop' };
+  } catch {
+    clearTimeout(timeout);
+    return {
+      ok: false,
+      url,
+      error: `Cannot reach ${url}. Check that: (1) FocusFlow is open on your Mac, (2) both devices are on the exact same Wi-Fi, and (3) macOS Firewall allows FocusFlow.`,
+    };
+  }
+}
+
 export async function pairWithDesktop(
   rawUrl: string,
   codeOrToken: string,
 ): Promise<{ ok: boolean; hostName?: string; error?: string }> {
-  const cleanUrl = rawUrl.trim().replace(/\/+$/, '');
+  const cleanUrl = normalizeDesktopUrl(rawUrl);
   try {
     const res = await fetch(`${cleanUrl}/api/pair`, {
       method: 'POST',
@@ -113,7 +157,7 @@ export async function pairWithDesktop(
       error?: string;
     };
     if (!res.ok || !data.ok || !data.token) {
-      return { ok: false, error: data.error ?? 'Could not pair with desktop.' };
+      return { ok: false, error: data.error ?? 'Invalid pairing code. Check the 6-digit code on your Mac.' };
     }
     const config: MobilePairingConfig = {
       url: cleanUrl,
@@ -124,13 +168,10 @@ export async function pairWithDesktop(
     connectMobileWebSocket();
     remoteListeners.forEach((cb) => cb());
     return { ok: true, hostName: config.hostName };
-  } catch (err) {
+  } catch {
     return {
       ok: false,
-      error:
-        err instanceof Error
-          ? `Cannot reach ${cleanUrl} — make sure phone & Mac are on the same Wi-Fi.`
-          : 'Connection failed.',
+      error: `Cannot reach ${cleanUrl}. Make sure FocusFlow is open on your Mac and both devices are on the same Wi-Fi.`,
     };
   }
 }
@@ -420,10 +461,17 @@ function createMobileOrBrowserApi(): DesktopApi {
       if (remote) return remote;
       return [];
     },
+    async getUpcomingCalendarEvents(afterDate: string) {
+      const remote = await tryRemoteRpc<CalendarEvent[]>('getUpcomingCalendarEvents', [afterDate]);
+      if (remote) return remote;
+      return [];
+    },
     async pushTaskToCalendar() {
       return { error: 'Push to Google Calendar from your Mac desktop app.' };
     },
-    async createTaskFromEvent(_eventId: string, lifecycle: TaskLifecycle) {
+    async createTaskFromEvent(eventId: string, lifecycle: TaskLifecycle) {
+      const remote = await tryRemoteRpc<Task>('createTaskFromEvent', [eventId, lifecycle]);
+      if (remote) return remote;
       return this.createTask({ title: 'Calendar Event', lifecycle });
     },
     async saveGeminiApiKey() {

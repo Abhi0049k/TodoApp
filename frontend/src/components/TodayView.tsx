@@ -42,6 +42,7 @@ interface TodayViewProps {
   onChangeDate: (date: string) => void;
   tasks: Task[];
   calendarEvents: CalendarEvent[];
+  upcomingCalendarEvents: CalendarEvent[];
   focusSessions: FocusSession[];
   activeTimerTaskId: string | null;
   settings: AppSettings;
@@ -72,6 +73,7 @@ const TodayView: FC<TodayViewProps> = ({
   onChangeDate,
   tasks,
   calendarEvents,
+  upcomingCalendarEvents,
   focusSessions,
   activeTimerTaskId,
   settings,
@@ -491,6 +493,63 @@ const TodayView: FC<TodayViewProps> = ({
                     </div>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {upcomingCalendarEvents.length > 0 && (
+              <div className="space-y-2">
+                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                  Upcoming Calendar ({upcomingCalendarEvents.length})
+                </h3>
+                {upcomingCalendarEvents.map((ev) => {
+                  const shortDate = new Date(`${ev.date}T12:00:00`).toLocaleDateString('en-US', {
+                    month: 'short',
+                    day: 'numeric',
+                  });
+                  return (
+                    <div
+                      key={ev.id}
+                      className="p-3 rounded-xl bg-white dark:bg-[#161922] border border-zinc-200 dark:border-zinc-800/80 space-y-1.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-500 dark:text-indigo-300 shrink-0">
+                              {shortDate}
+                            </span>
+                            <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                              {ev.title}
+                            </div>
+                          </div>
+                          <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">
+                            {ev.allDay
+                              ? 'All day'
+                              : `${formatIsoTime(ev.startIso)} – ${formatIsoTime(ev.endIso)}`}
+                          </div>
+                        </div>
+                        {!ev.linkedTaskId ? (
+                          <button
+                            type="button"
+                            onClick={() => onCreateTaskFromEvent(ev.id, 'day_bound')}
+                            title={`Add as task on ${shortDate}`}
+                            className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-md bg-zinc-100 dark:bg-zinc-800 hover:bg-indigo-500/20 hover:text-indigo-500 dark:hover:text-indigo-300 text-[10px] text-zinc-700 dark:text-zinc-300 transition-colors"
+                          >
+                            <CalendarPlus className="w-3 h-3" />
+                            Add to {shortDate}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onChangeDate(ev.date)}
+                            className="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-600 dark:text-emerald-300 transition-colors"
+                          >
+                            View {shortDate}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
 

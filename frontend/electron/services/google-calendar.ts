@@ -1,7 +1,7 @@
 import http from 'http';
 import crypto from 'crypto';
 import { safeStorage, shell } from 'electron';
-import { TaskRepository } from '../db/task-repository';
+import { getLocalDateString, TaskRepository } from '../db/task-repository';
 import { CalendarEvent, Task } from '../types';
 
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
@@ -21,8 +21,38 @@ interface StoredTokens {
 
 const TOKEN_STORAGE_KEY = 'google_oauth_tokens_v1';
 
+interface GoogleApiEventItem {
+  id: string;
+  status?: string;
+  summary?: string;
+  description?: string;
+  htmlLink?: string;
+  creator?: { self?: boolean };
+  organizer?: { self?: boolean };
+  attendees?: Array<{ self?: boolean; responseStatus?: string }>;
+  start?: { dateTime?: string; date?: string };
+  end?: { dateTime?: string; date?: string };
+}
+
+export function shouldAutoImportCalendarEvent(item: GoogleApiEventItem): boolean {
+  if (item.status === 'cancelled') {
+    return false;
+  }
+  const selfAttendee = item.attendees?.find((a) => a.self);
+  if (selfAttendee) {
+    return selfAttendee.responseStatus === 'accepted';
+  }
+  // Solo event or event created/organized by the user
+  return Boolean(
+    item.creator?.self || item.organizer?.self || !item.attendees || item.attendees.length === 0,
+  );
+}
+
 export class GoogleCalendarService {
-  constructor(private readonly repo: TaskRepository) {}
+  constructor(
+    private readonly repo: TaskRepository,
+    private readonly onAutoImport?: () => void,
+  ) {}
 
   private saveTokens(tokens: StoredTokens): void {
     const raw = JSON.stringify(tokens);
@@ -228,14 +258,18 @@ export class GoogleCalendarService {
   public async syncDate(date: string): Promise<{ events: CalendarEvent[]; error?: string }> {
     try {
       const accessToken = await this.getValidAccessToken();
-      const timeMin = new Date(`${date}T00:00:00`).toISOString();
-      const timeMax = new Date(`${date}T23:59:59`).toISOString();
+      // Sync a 30-day window starting from `date` so upcoming events (e.g. Dec 5) are captured with their true dates
+      const startDay = new Date(`${date}T00:00:00`);
+      const endDay = new Date(`${date}T23:59:59`);
+      endDay.setDate(endDay.getDate() + 30);
+      const endDateStr = getLocalDateString(endDay);
 
       const url = new URL(GOOGLE_CALENDAR_API);
-      url.searchParams.set('timeMin', timeMin);
-      url.searchParams.set('timeMax', timeMax);
+      url.searchParams.set('timeMin', startDay.toISOString());
+      url.searchParams.set('timeMax', endDay.toISOString());
       url.searchParams.set('singleEvents', 'true');
       url.searchParams.set('orderBy', 'startTime');
+      url.searchParams.set('maxResults', '250');
 
       const res = await fetch(url.toString(), {
         headers: { Authorization: `Bearer ${accessToken}` },
@@ -246,42 +280,58 @@ export class GoogleCalendarService {
       }
 
       const data = (await res.json()) as {
-        items?: Array<{
-          id: string;
-          summary?: string;
-          description?: string;
-          htmlLink?: string;
-          start?: { dateTime?: string; date?: string };
-          end?: { dateTime?: string; date?: string };
-        }>;
+        items?: GoogleApiEventItem[];
       };
 
       const existingById = new Map(
-        this.repo.getCalendarEventsForDate(date).map((e) => [e.id, e]),
+        this.repo.getCalendarEventsInRange(date, endDateStr).map((e) => [e.id, e]),
       );
       const now = new Date().toISOString();
+      const autoImportIds: string[] = [];
 
-      const mapped: CalendarEvent[] = (data.items ?? []).map((item) => {
-        const allDay = Boolean(item.start?.date && !item.start?.dateTime);
-        const startIso = item.start?.dateTime ?? `${item.start?.date ?? date}T00:00:00`;
-        const endIso = item.end?.dateTime ?? `${item.end?.date ?? date}T23:59:59`;
-        return {
-          id: item.id,
-          title: item.summary ?? '(Untitled Event)',
-          description: item.description ?? '',
-          startIso,
-          endIso,
-          date,
-          allDay,
-          htmlLink: item.htmlLink ?? '',
-          linkedTaskId: existingById.get(item.id)?.linkedTaskId ?? null,
-          updatedAt: now,
-        };
-      });
+      const mapped: CalendarEvent[] = (data.items ?? [])
+        .filter((item) => item.status !== 'cancelled')
+        .map((item) => {
+          const allDay = Boolean(item.start?.date && !item.start?.dateTime);
+          const startIso = item.start?.dateTime ?? `${item.start?.date ?? date}T00:00:00`;
+          const endIso = item.end?.dateTime ?? `${item.end?.date ?? date}T23:59:59`;
+          const eventDate = allDay
+            ? (item.start?.date ?? startIso.slice(0, 10))
+            : getLocalDateString(new Date(startIso));
 
-      this.repo.upsertCalendarEvents(date, mapped);
+          const existingTask = this.repo.getTaskByGoogleEventId(item.id);
+          const existingLinkedId = existingById.get(item.id)?.linkedTaskId ?? existingTask?.id ?? null;
+
+          if (!existingLinkedId && shouldAutoImportCalendarEvent(item)) {
+            autoImportIds.push(item.id);
+          }
+
+          return {
+            id: item.id,
+            title: item.summary ?? '(Untitled Event)',
+            description: item.description ?? '',
+            startIso,
+            endIso,
+            date: eventDate,
+            allDay,
+            htmlLink: item.htmlLink ?? '',
+            linkedTaskId: existingLinkedId,
+            updatedAt: now,
+          };
+        });
+
+      this.repo.upsertCalendarEventsInRange(date, endDateStr, mapped);
+
+      // Automatically add created or accepted calendar events directly into the to-do list on their actual date
+      for (const eventId of autoImportIds) {
+        this.repo.createTaskFromCalendarEvent(eventId, 'day_bound');
+      }
+      if (autoImportIds.length > 0) {
+        this.onAutoImport?.();
+      }
+
       this.repo.updateSettings({ lastCalendarSync: now });
-      return { events: mapped };
+      return { events: this.repo.getCalendarEventsForDate(date) };
     } catch (err) {
       return {
         events: this.repo.getCalendarEventsForDate(date),

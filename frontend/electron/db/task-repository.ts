@@ -207,6 +207,21 @@ export class TaskRepository {
     return this.mapTask(row, subtasks);
   }
 
+  public getTaskByGoogleEventId(googleEventId: string): Task | undefined {
+    const row = this.db.get<TaskRow>('SELECT * FROM tasks WHERE google_event_id = ?', [
+      googleEventId,
+    ]);
+    if (!row) {
+      return undefined;
+    }
+    const subtasks = this.db
+      .all<SubtaskRow>('SELECT * FROM subtasks WHERE task_id = ? ORDER BY sort_order ASC', [
+        row.id,
+      ])
+      .map((s) => this.mapSubtask(s));
+    return this.mapTask(row, subtasks);
+  }
+
   public getTasksForDate(date: string): Task[] {
     const rows = this.db.all<TaskRow>(
       `SELECT * FROM tasks
@@ -678,7 +693,15 @@ export class TaskRepository {
   // --- Calendar Events ---
 
   public upsertCalendarEvents(date: string, events: CalendarEvent[]): void {
-    this.db.run('DELETE FROM calendar_events WHERE date = ?', [date]);
+    this.upsertCalendarEventsInRange(date, date, events);
+  }
+
+  public upsertCalendarEventsInRange(
+    startDate: string,
+    endDate: string,
+    events: CalendarEvent[],
+  ): void {
+    this.db.run('DELETE FROM calendar_events WHERE date >= ? AND date <= ?', [startDate, endDate]);
     for (const ev of events) {
       this.db.run(
         `INSERT OR REPLACE INTO calendar_events (
@@ -700,6 +723,25 @@ export class TaskRepository {
     }
   }
 
+  public getCalendarEventsInRange(startDate: string, endDate: string): CalendarEvent[] {
+    const rows = this.db.all<CalendarEventRow>(
+      'SELECT * FROM calendar_events WHERE date >= ? AND date <= ? ORDER BY start_iso ASC',
+      [startDate, endDate],
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      title: r.title,
+      description: r.description,
+      startIso: r.start_iso,
+      endIso: r.end_iso,
+      date: r.date,
+      allDay: Boolean(r.all_day),
+      htmlLink: r.html_link,
+      linkedTaskId: r.linked_task_id,
+      updatedAt: r.updated_at,
+    }));
+  }
+
   public getCalendarEventsForDate(date: string): CalendarEvent[] {
     const rows = this.db.all<CalendarEventRow>(
       'SELECT * FROM calendar_events WHERE date = ? ORDER BY start_iso ASC',
@@ -717,6 +759,54 @@ export class TaskRepository {
       linkedTaskId: r.linked_task_id,
       updatedAt: r.updated_at,
     }));
+  }
+
+  public getUpcomingCalendarEvents(afterDate: string, limit: number = 15): CalendarEvent[] {
+    const rows = this.db.all<CalendarEventRow>(
+      'SELECT * FROM calendar_events WHERE date > ? ORDER BY start_iso ASC LIMIT ?',
+      [afterDate, limit],
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      title: r.title,
+      description: r.description,
+      startIso: r.start_iso,
+      endIso: r.end_iso,
+      date: r.date,
+      allDay: Boolean(r.all_day),
+      htmlLink: r.html_link,
+      linkedTaskId: r.linked_task_id,
+      updatedAt: r.updated_at,
+    }));
+  }
+
+  public createTaskFromCalendarEvent(eventId: string, lifecycle: TaskLifecycle): Task {
+    const ev = this.getCalendarEventById(eventId);
+    if (!ev) {
+      throw new Error('Calendar event not found');
+    }
+    // Always schedule on the event's actual local date, never today's date
+    const eventDate = ev.allDay
+      ? ev.startIso.slice(0, 10)
+      : getLocalDateString(new Date(ev.startIso));
+    const start = new Date(ev.startIso);
+    const end = new Date(ev.endIso);
+    const estMinutes = Math.max(15, Math.round((end.getTime() - start.getTime()) / 60_000));
+    const pad = (n: number) => String(n).padStart(2, '0');
+
+    const task = this.createTask({
+      title: ev.title,
+      notes: ev.description,
+      lifecycle,
+      scheduledDate: eventDate,
+      scheduledStart: ev.allDay ? null : `${pad(start.getHours())}:${pad(start.getMinutes())}`,
+      scheduledEnd: ev.allDay ? null : `${pad(end.getHours())}:${pad(end.getMinutes())}`,
+      estimatedMinutes: ev.allDay ? 30 : estMinutes,
+      googleEventId: ev.id,
+      category: 'Meetings',
+    });
+    this.linkCalendarEventToTask(ev.id, task.id);
+    return task;
   }
 
   public getCalendarEventById(eventId: string): CalendarEvent | undefined {

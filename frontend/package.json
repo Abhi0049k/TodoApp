@@ -22,6 +22,7 @@
     "@google/genai": "^3.6.1",
     "axios": "^1.6.7",
     "emoji-picker-react": "^4.7.12",
+    "jsqr": "^1.4.0",
     "lucide-react": "^1.83.0",
     "path": "^0.12.7",
     "qrcode": "^1.5.4",
