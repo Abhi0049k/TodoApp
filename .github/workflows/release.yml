@@ -57,6 +57,20 @@ jobs:
       - run: npm test
       - run: npm run package:win
 
+      - name: Check Windows signing & Store configuration
+        id: win-config
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ORG_ID: ${{ secrets.SIGNPATH_ORG_ID }}
+          MS_STORE_IDENTITY_NAME: ${{ secrets.MS_STORE_IDENTITY_NAME }}
+          MS_STORE_PUBLISHER: ${{ secrets.MS_STORE_PUBLISHER }}
+        shell: pwsh
+        run: |
+          $hasSignPath = [bool]($env:SIGNPATH_API_TOKEN -and $env:SIGNPATH_ORG_ID)
+          $hasMsStore = [bool]($env:MS_STORE_IDENTITY_NAME -and $env:MS_STORE_PUBLISHER)
+          "has_signpath=$($hasSignPath.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "has_ms_store=$($hasMsStore.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
       - name: Upload unsigned Windows installer for SignPath
         id: upload-unsigned-win
         uses: actions/upload-artifact@v4
@@ -65,7 +79,7 @@ jobs:
           path: frontend/release/FocusFlow-Setup-*.exe
 
       - name: Sign Windows installer via SignPath Foundation
-        if: ${{ secrets.SIGNPATH_API_TOKEN != '' && secrets.SIGNPATH_ORG_ID != '' }}
+        if: steps.win-config.outputs.has_signpath == 'true'
         uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -77,7 +91,7 @@ jobs:
           output-artifact-directory: frontend/release-signed
 
       - name: Verify signed Windows installer
-        if: ${{ secrets.SIGNPATH_API_TOKEN != '' && secrets.SIGNPATH_ORG_ID != '' }}
+        if: steps.win-config.outputs.has_signpath == 'true'
         shell: pwsh
         run: |
           $signed = Get-ChildItem -Path "release-signed" -Filter "*.exe" -Recurse | Select-Object -First 1
@@ -110,7 +124,7 @@ jobs:
           path: frontend/release/*.exe
 
       - name: Build Microsoft Store AppX package
-        if: ${{ secrets.MS_STORE_IDENTITY_NAME != '' && secrets.MS_STORE_PUBLISHER != '' }}
+        if: steps.win-config.outputs.has_ms_store == 'true'
         env:
           MS_STORE_IDENTITY_NAME: ${{ secrets.MS_STORE_IDENTITY_NAME }}
           MS_STORE_PUBLISHER: ${{ secrets.MS_STORE_PUBLISHER }}
@@ -124,7 +138,7 @@ jobs:
             "-c.appx.publisherDisplayName=$displayPub"
 
       - name: Upload Microsoft Store AppX artifact
-        if: ${{ secrets.MS_STORE_IDENTITY_NAME != '' && secrets.MS_STORE_PUBLISHER != '' }}
+        if: steps.win-config.outputs.has_ms_store == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: focusflow-windows-store
