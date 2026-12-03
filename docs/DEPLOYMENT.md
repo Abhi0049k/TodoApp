@@ -29,14 +29,54 @@ Yes — Windows users expect a clean product page with a single **Download for W
 
 ### Current Windows Setup (Live via CI)
 - Single-instance lock (`app.requestSingleInstanceLock()`), 36px Windows `titleBarOverlay` clearance, single-click system tray restore, `Ctrl+K` shortcut label, and NSIS Desktop + Start Menu shortcuts are all configured.
-- **SmartScreen note:** Unsigned `.exe` installers show *"Windows protected your PC"* until you attach an Authenticode certificate. Our download page includes clear instructions (*More info → Run anyway*) so users are not surprised.
+- Microsoft Store tile assets (`50×50`, `44×44`, `150×150`, `310×150`) are pre-generated in `frontend/build/appx/` and wired into `frontend/package.json` (`appx` target).
+- **SmartScreen note:** Unsigned `.exe` installers show *"Windows protected your PC"* until signing is enabled. Follow **Track A** and/or **Track B** below to give Windows users zero-warning installs for **$0**.
 
-### Optional Upgrades (Recommended Before Broad Public Launch)
-1. **Remove Windows SmartScreen Warning (Code Signing):**
-   - **Azure Trusted Signing** (~$9.99/month) or an OV/EV Code Signing Certificate (e.g. DigiCert, Sectigo, SSL.com).
-   - Add the certificate secrets (`CSC_LINK`, `CSC_KEY_PASSWORD`) or Azure Trusted Signing step in `.github/workflows/release.yml` under `build-windows`.
-2. **Microsoft Store / Winget (Optional):**
-   - Register a Microsoft Partner Center account ($19 one-time individual fee) to publish an `.msix` / `.appx` or submit the GitHub Release `.exe` manifest to `microsoft/winget-pkgs` so users can install via `winget install FocusFlow`.
+---
+
+### Track A: Microsoft Store (MSIX / AppX — $0 Free, Instant Zero SmartScreen)
+Microsoft eliminated the individual developer registration fee and signs `.appx` packages directly upon upload—meaning users get native Microsoft Store trust with zero SmartScreen prompts and automatic updates.
+
+1. **Register a Free Individual Developer Account:**
+   - Go to [storedeveloper.microsoft.com](https://storedeveloper.microsoft.com) and sign in with your Microsoft account.
+   - Complete the free ID verification (government ID + selfie).
+2. **Reserve Your App Name:**
+   - In **Microsoft Partner Center → Apps and games → New product → MSIX or PWA app**, reserve **`FocusFlow`**.
+   - Open **Product management → Product identity** and copy these 3 exact values:
+     - `Package/Identity/Name` (e.g. `12345Abhishek.FocusFlow`)
+     - `Package/Identity/Publisher` (e.g. `CN=XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX`)
+     - `Package/Properties/PublisherDisplayName` (your developer display name)
+3. **Add 3 GitHub Repository Secrets** (**Settings → Secrets and variables → Actions**):
+   - `MS_STORE_IDENTITY_NAME` = `Package/Identity/Name`
+   - `MS_STORE_PUBLISHER` = `Package/Identity/Publisher`
+   - `MS_STORE_PUBLISHER_DISPLAY_NAME` = `Package/Properties/PublisherDisplayName`
+4. **Build & Submit the `.appx` Package:**
+   - Trigger **Actions → Build & Release FocusFlow** (or push a `v*` tag).
+   - Download the **`focusflow-windows-store`** artifact (contains `FocusFlow *.appx`) from the workflow run.
+   - Upload the `.appx` in Partner Center under **Packages**, attach your screenshots + privacy URL (`https://site-ten-pearl-97.vercel.app/privacy`), and submit for certification.
+5. **Link the Store Listing on Your Landing Page:**
+   - Once approved, copy your `https://apps.microsoft.com/detail/...` URL into `MS_STORE_URL` in `docs/site/app.js` and run `vercel deploy --prod --yes --cwd docs/site`.
+
+---
+
+### Track B: SignPath Foundation ($0 Free Open-Source Authenticode Signing for `.exe`)
+This repository already includes an [MIT LICENSE](../LICENSE), [Code Signing Policy](./CODE_SIGNING.md), and the `signpath/github-action-submit-signing-request@v3` step in [.github/workflows/release.yml](../.github/workflows/release.yml).
+
+1. **Apply to SignPath Foundation:**
+   - Ensure `Abhi0049k/TodoApp` is **public** on GitHub and your branch with `LICENSE` & `docs/CODE_SIGNING.md` is merged to `main` (or default branch).
+   - Submit the free Open Source application at [signpath.org/about/](https://signpath.org/about/).
+2. **Connect GitHub & Create Project / Policy:**
+   - Once approved, install the **SignPath GitHub App** on `Abhi0049k/TodoApp`.
+   - In the SignPath dashboard, create a project (slug: `focusflow`) and a signing policy (slug: `release-signing`) using your **SignPath Foundation** open-source certificate, linked to the `focusflow-windows-unsigned` artifact in `.github/workflows/release.yml`.
+3. **Add 2 GitHub Repository Secrets:**
+   - `SIGNPATH_ORG_ID` = your SignPath Organization ID
+   - `SIGNPATH_API_TOKEN` = CI user API token from SignPath
+   - *(Optional)* If your slugs differ from `focusflow` / `release-signing`, add GitHub Repository Variables `SIGNPATH_PROJECT_SLUG` and `SIGNPATH_SIGNING_POLICY_SLUG`.
+4. **Trigger a Signed Release & Update Landing Page:**
+   - Push a new tag (e.g. `v1.0.2`). CI will sign `FocusFlow-Setup-*.exe` via SignPath HSM, verify `Get-AuthenticodeSignature` is `Valid`, and publish the signed installer to GitHub Releases.
+   - Set `WINDOWS_SIGNED = true` in `docs/site/app.js` and redeploy `docs/site/` to hide the SmartScreen warning banner.
+
+*(Alternative if you ever distribute closed-source builds from India: **SSL.com eSigner Individual**, ~$309/yr, works in India without a US/CA entity; Azure Artifact Signing currently restricts individual developer Public Trust to US/Canada.)*
 
 ---
 

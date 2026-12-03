@@ -216,13 +216,22 @@
                   <li>Offline SQLite database + Wi-Fi sync server</li>
                 </ul>
               </div>
-              <a
-                id="win-download-btn"
-                href="https://github.com/Abhi0049k/TodoApp/releases/latest/download/FocusFlow-Setup.exe"
-                class="btn btn-primary"
-              >
-                Download FocusFlow-Setup.exe
-              </a>
+              <div style="display: flex; flex-direction: column; gap: 0.6rem;">
+                <a
+                  id="win-download-btn"
+                  href="https://github.com/Abhi0049k/TodoApp/releases/latest/download/FocusFlow-Setup.exe"
+                  class="btn btn-primary"
+                >
+                  Download FocusFlow-Setup.exe
+                </a>
+                <a
+                  id="msstore-cta"
+                  href="#download"
+                  class="btn btn-secondary btn-sm"
+                >
+                  Microsoft Store (Coming Soon)
+                </a>
+              </div>
             </article>
 
             <article id="card-android" class="download-card">
@@ -283,7 +292,7 @@
             </article>
           </div>
 
-          <div class="smartscreen-note">
+          <div id="smartscreen-note" class="smartscreen-note">
             <strong>Windows SmartScreen note:</strong> Because FocusFlow is an independent open-source
             release, Windows may display <em>"Windows protected your PC"</em> on first launch until
             Authenticode signing is enabled. Click <strong>More info</strong> →
@@ -324,6 +333,13 @@
         <div class="footer-links">
           <a href="./privacy">Privacy Policy</a>
           <a href="./data-deletion">Data Deletion</a>
+          <a
+            href="https://github.com/Abhi0049k/TodoApp/blob/feature/desktop-productivity-app/docs/CODE_SIGNING.md"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Code Signing Policy
+          </a>
           <a href="https://github.com/Abhi0049k/TodoApp" target="_blank" rel="noopener noreferrer">
             Source Code
           </a>

@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
@@ -50,12 +50,52 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm test
       - run: npm run package:win
+
+      - name: Upload unsigned Windows installer for SignPath
+        id: upload-unsigned-win
+        uses: actions/upload-artifact@v4
+        with:
+          name: focusflow-windows-unsigned
+          path: frontend/release/FocusFlow-Setup-*.exe
+
+      - name: Sign Windows installer via SignPath Foundation
+        if: ${{ secrets.SIGNPATH_API_TOKEN != '' && secrets.SIGNPATH_ORG_ID != '' }}
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORG_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'focusflow' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.upload-unsigned-win.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: frontend/release-signed
+
+      - name: Verify signed Windows installer
+        if: ${{ secrets.SIGNPATH_API_TOKEN != '' && secrets.SIGNPATH_ORG_ID != '' }}
+        shell: pwsh
+        run: |
+          $signed = Get-ChildItem -Path "release-signed" -Filter "*.exe" -Recurse | Select-Object -First 1
+          if (-not $signed) {
+            throw "Signed Windows executable not found in frontend/release-signed"
+          }
+          $sig = Get-AuthenticodeSignature -FilePath $signed.FullName
+          if ($sig.Status -ne 'Valid') {
+            throw "Authenticode signature invalid: $($sig.Status) ($($sig.StatusMessage))"
+          }
+          Write-Host "Verified Authenticode signature: $($sig.SignerCertificate.Subject)"
+          $target = Get-ChildItem -Path "release" -Filter "FocusFlow-Setup-*.exe" | Select-Object -First 1
+          if ($target) {
+            Copy-Item $signed.FullName -Destination $target.FullName -Force
+          } else {
+            Copy-Item $signed.FullName -Destination "release/FocusFlow-Setup-1.0.0.exe" -Force
+          }
+
       - name: Create stable Windows installer alias
         shell: pwsh
         run: |
@@ -63,10 +103,32 @@ jobs:
           if ($exe) {
             Copy-Item $exe.FullName -Destination "release/FocusFlow-Setup.exe" -Force
           }
+
       - uses: actions/upload-artifact@v4
         with:
           name: focusflow-windows
           path: frontend/release/*.exe
+
+      - name: Build Microsoft Store AppX package
+        if: ${{ secrets.MS_STORE_IDENTITY_NAME != '' && secrets.MS_STORE_PUBLISHER != '' }}
+        env:
+          MS_STORE_IDENTITY_NAME: ${{ secrets.MS_STORE_IDENTITY_NAME }}
+          MS_STORE_PUBLISHER: ${{ secrets.MS_STORE_PUBLISHER }}
+          MS_STORE_PUBLISHER_DISPLAY_NAME: ${{ secrets.MS_STORE_PUBLISHER_DISPLAY_NAME }}
+        shell: pwsh
+        run: |
+          $displayPub = if ($env:MS_STORE_PUBLISHER_DISPLAY_NAME) { $env:MS_STORE_PUBLISHER_DISPLAY_NAME } else { "FocusFlow Contributors" }
+          npx electron-builder --win appx --publish never `
+            "-c.appx.identityName=$env:MS_STORE_IDENTITY_NAME" `
+            "-c.appx.publisher=$env:MS_STORE_PUBLISHER" `
+            "-c.appx.publisherDisplayName=$displayPub"
+
+      - name: Upload Microsoft Store AppX artifact
+        if: ${{ secrets.MS_STORE_IDENTITY_NAME != '' && secrets.MS_STORE_PUBLISHER != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: focusflow-windows-store
+          path: frontend/release/*.appx
 
   build-android:
     runs-on: ubuntu-latest
@@ -77,7 +139,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - uses: actions/setup-java@v4
@@ -140,7 +202,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
@@ -152,11 +214,21 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
     runs-on: ubuntu-latest
     steps:
-      - name: Download release artifacts
+      - name: Download macOS artifact
         uses: actions/download-artifact@v4
         with:
+          name: focusflow-macos
           path: release-assets
-          merge-multiple: true
+      - name: Download Windows artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: focusflow-windows
+          path: release-assets
+      - name: Download Android artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: focusflow-android
+          path: release-assets
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:

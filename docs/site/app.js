@@ -8,6 +8,13 @@ const MACOS_DMG_URL = `https://github.com/${GITHUB_REPO}/releases/latest/downloa
 // e.g. 'https://play.google.com/store/apps/details?id=io.github.abhi0049k.focusflow'
 const PLAY_STORE_URL = '';
 
+// Set this to your Microsoft Store URL once your Store listing goes live:
+// e.g. 'https://apps.microsoft.com/detail/<your-store-id>'
+const MS_STORE_URL = '';
+
+// Flip to true once SignPath Foundation code signing is enabled in GitHub Secrets:
+const WINDOWS_SIGNED = false;
+
 function detectPlatform() {
   const ua = (navigator.userAgent || '').toLowerCase();
   if (ua.includes('android')) return 'android';
@@ -26,11 +33,13 @@ function setupDownloadCtas() {
   const heroPrimary = document.getElementById('hero-primary-cta');
   const navCta = document.getElementById('nav-download-cta');
   const playBtn = document.getElementById('playstore-cta');
+  const msBtn = document.getElementById('msstore-cta');
+  const smartscreenNote = document.getElementById('smartscreen-note');
 
   const ctaByPlatform = {
     windows: {
-      label: 'Download for Windows (.exe)',
-      href: WINDOWS_DIRECT_URL,
+      label: MS_STORE_URL ? 'Get from Microsoft Store' : 'Download for Windows (.exe)',
+      href: MS_STORE_URL || WINDOWS_DIRECT_URL,
     },
     android: {
       label: PLAY_STORE_URL ? 'Get on Google Play' : 'Download Android (.apk)',
@@ -64,6 +73,20 @@ function setupDownloadCtas() {
       playBtn.setAttribute('href', '#android-play-note');
       playBtn.textContent = 'Google Play Store (Coming Soon)';
     }
+  }
+
+  if (msBtn) {
+    if (MS_STORE_URL) {
+      msBtn.setAttribute('href', MS_STORE_URL);
+      msBtn.textContent = 'Get from Microsoft Store';
+    } else {
+      msBtn.setAttribute('href', '#download');
+      msBtn.textContent = 'Microsoft Store (Coming Soon)';
+    }
+  }
+
+  if (smartscreenNote && WINDOWS_SIGNED) {
+    smartscreenNote.style.display = 'none';
   }
 }
 

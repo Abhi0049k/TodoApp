@@ -1,6 +1,8 @@
 # FocusFlow — 24/7 Desktop & Android Task + Focus Manager
 
-A local-first **macOS Desktop + Android Mobile** productivity app built with **Electron + Capacitor + React + TypeScript + Tailwind + Embedded SQLite + Gemini AI**. Zero sign-up, zero sign-in, and no external database server required.
+A local-first **Windows, macOS, and Android** productivity app built with **Electron + Capacitor + React + TypeScript + Tailwind + Embedded SQLite + Gemini AI**. Zero sign-up, zero sign-in, and no external database server required.
+
+- **Download & Docs:** [https://site-ten-pearl-97.vercel.app](https://site-ten-pearl-97.vercel.app)
 
 ## Key Features
 - **Three Task Lifecycles (Auto-Rollover at Midnight):**
@@ -36,3 +38,9 @@ npm test
 1. **Gemini AI:** Get a free key at [aistudio.google.com/apikey](https://aistudio.google.com/apikey) and paste it into **Settings → Gemini AI**.
 2. **Google Calendar:** Enable Google Calendar API in Google Cloud Console, create a **Desktop app** OAuth Client ID, and enter it in **Settings → Google Calendar**.
 3. **Android Phone Sync:** Install the APK on your Android phone, make sure Mac and phone are on the same Wi-Fi, open **Phone Sync** on both, and enter the Desktop Address & 6-digit pairing code.
+
+## License & Code Signing
+
+- Licensed under the [MIT License](./LICENSE).
+- Windows installer code signing policy: [docs/CODE_SIGNING.md](./docs/CODE_SIGNING.md) (free open-source code signing by [SignPath.io](https://signpath.io/) / [SignPath Foundation](https://signpath.org/)).
+- Deployment & Store submission runbook: [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md).
