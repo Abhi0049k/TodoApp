@@ -3,6 +3,7 @@ import jsQR from 'jsqr';
 import {
   Camera,
   CheckCircle2,
+  Cloud,
   Laptop,
   RefreshCw,
   Smartphone,
@@ -15,9 +16,16 @@ import {
   getSavedPairing,
   isElectronEnv,
   pairWithDesktop,
+  syncWithSupabaseCloud,
   testDesktopConnection,
   unpairDesktop,
 } from 'services/desktop-bridge';
+import {
+  getSupabaseConfig,
+  isSupabaseConfigured,
+  saveSupabaseConfig,
+  testSupabaseConnection,
+} from 'services/supabase-sync';
 import { PhoneSyncInfo } from 'shared/types';
 
 interface PhoneSyncPanelProps {
@@ -35,6 +43,25 @@ const PhoneSyncPanel: FC<PhoneSyncPanelProps> = ({ onSynced }) => {
   const [connecting, setConnecting] = useState(false);
   const [testing, setTesting] = useState(false);
   const [scanning, setScanning] = useState(false);
+  const [cloudCfg] = useState(getSupabaseConfig());
+  const [cloudStatus, setCloudStatus] = useState<{ ok: boolean; msg: string } | null>(null);
+  const [cloudSyncing, setCloudSyncing] = useState(false);
+
+  const handleCloudSyncNow = async () => {
+    setCloudSyncing(true);
+    setCloudStatus(null);
+    saveSupabaseConfig(cloudCfg);
+    const check = await testSupabaseConnection();
+    if (!check.ok) {
+      setCloudSyncing(false);
+      setCloudStatus({ ok: false, msg: check.error ?? 'Supabase connection failed.' });
+      return;
+    }
+    await syncWithSupabaseCloud();
+    await onSynced();
+    setCloudSyncing(false);
+    setCloudStatus({ ok: true, msg: 'Live Cloud Sync active across Mac & Android (5G / Wi-Fi)!' });
+  };
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -181,10 +208,46 @@ const PhoneSyncPanel: FC<PhoneSyncPanelProps> = ({ onSynced }) => {
     setStatusMsg({ type: 'info', text: 'Disconnected from desktop.' });
   };
 
-  // Desktop View: Show QR code + Wi-Fi IP + 6-digit Pairing Code
+  // Desktop View: Cloud Sync (Anywhere) + Local LAN QR Code
   if (isElectronEnv) {
     return (
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        {/* Supabase Cloud Sync Card */}
+        <div className="p-3.5 rounded-xl bg-indigo-500/10 border border-indigo-500/25 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-300 flex items-center gap-1.5">
+              <Cloud className="w-3.5 h-3.5" />
+              Supabase Cloud Sync (Anywhere)
+            </span>
+            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
+              {isSupabaseConfigured() ? 'Configured' : 'Off'}
+            </span>
+          </div>
+          <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+            Syncs Mac &amp; Android over 5G or any Wi-Fi automatically — even when your Mac is asleep.
+          </p>
+          <button
+            type="button"
+            disabled={cloudSyncing}
+            onClick={() => void handleCloudSyncNow()}
+            className="w-full py-2 rounded-lg bg-indigo-500 hover:bg-indigo-400 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${cloudSyncing ? 'animate-spin' : ''}`} />
+            {cloudSyncing ? 'Syncing with Supabase...' : 'Test & Sync Cloud Now'}
+          </button>
+          {cloudStatus && (
+            <div
+              className={`text-[11px] px-2.5 py-1.5 rounded-lg ${
+                cloudStatus.ok
+                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                  : 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
+              }`}
+            >
+              {cloudStatus.msg}
+            </div>
+          )}
+        </div>
+
         <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 space-y-1">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
@@ -250,9 +313,45 @@ const PhoneSyncPanel: FC<PhoneSyncPanelProps> = ({ onSynced }) => {
     );
   }
 
-  // Mobile / Android View: 1-Tap QR Scanner + Smart IP Entry + Connection Test
+  // Mobile / Android View: Supabase Cloud Sync + Optional LAN Wi-Fi Pairing
   return (
     <div className="flex-1 overflow-y-auto p-4 space-y-4">
+      {/* Supabase Cloud Sync Card */}
+      <div className="p-3.5 rounded-xl bg-indigo-500/10 border border-indigo-500/25 space-y-2.5">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-300 flex items-center gap-1.5">
+            <Cloud className="w-4 h-4" />
+            Supabase Cloud Sync (5G / Wi-Fi)
+          </span>
+          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
+            {isSupabaseConfigured() ? 'Active' : 'Not Set'}
+          </span>
+        </div>
+        <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+          Your phone syncs directly with your Supabase Postgres database — no same-Wi-Fi pairing needed!
+        </p>
+        <button
+          type="button"
+          disabled={cloudSyncing}
+          onClick={() => void handleCloudSyncNow()}
+          className="w-full py-2.5 rounded-lg bg-indigo-500 hover:bg-indigo-400 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${cloudSyncing ? 'animate-spin' : ''}`} />
+          {cloudSyncing ? 'Syncing...' : 'Sync with Cloud Now'}
+        </button>
+        {cloudStatus && (
+          <div
+            className={`text-[11px] px-2.5 py-1.5 rounded-lg ${
+              cloudStatus.ok
+                ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                : 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
+            }`}
+          >
+            {cloudStatus.msg}
+          </div>
+        )}
+      </div>
+
       {pairingState ? (
         <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 space-y-3">
           <div className="flex items-center gap-2 text-emerald-500 dark:text-emerald-400 text-sm font-semibold">

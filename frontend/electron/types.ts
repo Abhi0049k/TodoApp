@@ -1,6 +1,12 @@
 export type TaskLifecycle = 'day_bound' | 'carry_over' | 'recurring';
 
-export type TaskStatus = 'pending' | 'completed' | 'expired';
+export type TaskStatus =
+  | 'pending'
+  | 'in_progress'
+  | 'completed'
+  | 'sidelined'
+  | 'cancelled'
+  | 'expired';
 
 export type TaskPriority = 1 | 2 | 3 | 4;
 
@@ -163,6 +169,7 @@ export interface AppSettings {
 
 export interface AnalyticsSummary {
   dailyFocusMinutes: { date: string; minutes: number }[];
+  dailyCompletedCounts?: { date: string; count: number }[];
   completedByLifecycle: {
     day_bound: number;
     carry_over: number;
@@ -260,15 +267,30 @@ export interface DesktopApi {
   // Gemini AI
   saveGeminiApiKey: (apiKey: string) => Promise<{ configured: boolean }>;
   clearGeminiApiKey: () => Promise<void>;
+  getGeminiApiKeyForSync: () => Promise<string | null>;
   chatWithGemini: (
     message: string,
     history: { role: 'user' | 'assistant'; text: string }[],
     todayDate: string,
   ) => Promise<GeminiChatResponse>;
+  transcribeAudio: (
+    audioBase64: string,
+    mimeType: string,
+  ) => Promise<{ text: string; error?: string }>;
 
-  // Phone LAN Sync
+  // Phone LAN Sync & Cloud Merge
   getPhoneSyncInfo: () => Promise<PhoneSyncInfo>;
   regeneratePairingCode: () => Promise<PhoneSyncInfo>;
+  mergeCloudSnapshot: (snapshot: {
+    tasks: Task[];
+    recurringTemplates: RecurringTemplate[];
+    focusSessions: FocusSession[];
+  }) => Promise<void>;
+  exportAllLocalData: () => Promise<{
+    tasks: Task[];
+    recurringTemplates: RecurringTemplate[];
+    focusSessions: FocusSession[];
+  }>;
 
   // Settings & backups
   getSettings: () => Promise<AppSettings>;

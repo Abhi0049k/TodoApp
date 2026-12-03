@@ -17,6 +17,8 @@ const AnalyticsView: FC<AnalyticsViewProps> = ({ analytics }) => {
   }
 
   const maxMinutes = Math.max(30, ...analytics.dailyFocusMinutes.map((d) => d.minutes));
+  const completedSeries = analytics.dailyCompletedCounts ?? [];
+  const maxCompleted = Math.max(4, ...completedSeries.map((d) => d.count));
 
   return (
     <div className="flex-1 overflow-y-auto px-4 sm:px-7 py-6 max-w-4xl space-y-6 pb-20 md:pb-6">
@@ -74,6 +76,47 @@ const AnalyticsView: FC<AnalyticsViewProps> = ({ analytics }) => {
           </div>
         </div>
       </div>
+
+      {/* 7-Day Completed Tasks Bar Chart */}
+      {completedSeries.length > 0 && (
+        <div className="p-5 rounded-xl bg-white dark:bg-[#161820] border border-zinc-200 dark:border-zinc-800/80 space-y-4 shadow-xs">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              Daily Completed Tasks
+            </h2>
+            <span className="text-[11px] text-zinc-500">Last 7 days</span>
+          </div>
+
+          <div className="grid grid-cols-7 gap-3 items-end h-36 pt-4">
+            {completedSeries.map((day) => {
+              const heightPct =
+                day.count > 0 ? Math.max(10, Math.round((day.count / maxCompleted) * 100)) : 4;
+              const label = new Date(`${day.date}T12:00:00`).toLocaleDateString('en-US', {
+                weekday: 'short',
+              });
+              return (
+                <div key={day.date} className="flex flex-col items-center gap-2 h-full justify-end">
+                  <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400">
+                    {day.count > 0 ? day.count : ''}
+                  </span>
+                  <div className="w-full max-w-[36px] bg-zinc-100 dark:bg-zinc-900 rounded-t-md h-full flex items-end overflow-hidden">
+                    <div
+                      className={`w-full rounded-t-md transition-all ${
+                        day.count > 0
+                          ? 'bg-emerald-500/85 hover:bg-emerald-400'
+                          : 'bg-zinc-200 dark:bg-zinc-800'
+                      }`}
+                      style={{ height: `${heightPct}%` }}
+                      title={`${day.date}: ${day.count} completed`}
+                    />
+                  </div>
+                  <span className="text-[10px] text-zinc-500">{label}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* 7-Day Focus Bar Chart */}
       <div className="p-5 rounded-xl bg-white dark:bg-[#161820] border border-zinc-200 dark:border-zinc-800/80 space-y-4 shadow-xs">

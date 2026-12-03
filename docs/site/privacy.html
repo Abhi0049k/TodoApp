@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Privacy Policy — FocusFlow</title>
+    <link rel="icon" type="image/png" href="./app-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container nav-inner">
+        <a href="./" class="brand">
+          <img src="./app-icon.png" alt="FocusFlow icon" />
+          <span>FocusFlow</span>
+        </a>
+        <nav class="nav-links" aria-label="Primary navigation">
+          <a href="./">Home</a>
+          <a href="./#download">Download</a>
+          <a href="./data-deletion">Data Deletion</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="container legal-main">
+      <h1>Privacy Policy</h1>
+      <p class="legal-updated">Effective Date: December 3, 2026 · Package ID: io.github.abhi0049k.focusflow</p>
+
+      <div class="legal-card">
+        <h2>1. Local-First by Design</h2>
+        <p>
+          FocusFlow is built to keep your tasks, subtasks, recurring templates, and focus timer
+          history directly on your device. By default, no user account is required and no personal
+          data is transmitted to FocusFlow developers.
+        </p>
+
+        <h2>2. Data Stored on Your Device</h2>
+        <ul>
+          <li>
+            <strong>Tasks & Focus Logs:</strong> Stored locally in SQLite (Desktop) or on-device
+            storage (Android).
+          </li>
+          <li>
+            <strong>Credentials & API Keys:</strong> On Desktop, optional Gemini API keys and Google
+            Calendar OAuth tokens are encrypted using the operating system keychain via Electron
+            <code class="mono">safeStorage</code>.
+          </li>
+        </ul>
+
+        <h2>3. Optional Integrations You Control</h2>
+        <ul>
+          <li>
+            <strong>Local Wi-Fi Sync:</strong> Transfers tasks directly between your Desktop and
+            Android device over your local Wi-Fi network using a pairing code and session token. No
+            cloud relay is involved.
+          </li>
+          <li>
+            <strong>Supabase Cloud Sync (Optional):</strong> If you configure your own Supabase URL,
+            publishable key, and workspace ID, your task and focus data is synced to the Supabase
+            project you specified.
+          </li>
+          <li>
+            <strong>Gemini AI Assistant (Optional):</strong> If you enter your own Google Gemini API
+            key, text prompts and on-demand voice recordings you initiate are sent directly to
+            Google's Gemini API for task parsing or transcription. FocusFlow does not retain audio
+            recordings.
+          </li>
+          <li>
+            <strong>Google Calendar Sync (Optional):</strong> If you connect Google Calendar via
+            OAuth 2.0, FocusFlow reads and creates calendar events strictly to display your daily
+            schedule and push time-blocked tasks you choose.
+          </li>
+        </ul>
+
+        <h2>4. Android Device Permissions</h2>
+        <ul>
+          <li>
+            <strong>Camera (CAMERA):</strong> Used solely to scan the QR pairing code shown on your
+            FocusFlow Desktop app when linking over local Wi-Fi.
+          </li>
+          <li>
+            <strong>Microphone (RECORD_AUDIO):</strong> Used only when you actively tap the voice
+            input button in the Gemini AI panel to transcribe a spoken task prompt.
+          </li>
+          <li>
+            <strong>Notifications & Do Not Disturb (POST_NOTIFICATIONS, ACCESS_NOTIFICATION_POLICY):</strong>
+            Used to deliver scheduled task reminders, lock-screen timer controls, and optional Do Not
+            Disturb toggling during Focus Mode sessions.
+          </li>
+          <li>
+            <strong>Wi-Fi / Network State (INTERNET, ACCESS_WIFI_STATE, CHANGE_WIFI_MULTICAST_STATE):</strong>
+            Used for local Wi-Fi Desktop sync discovery and optional cloud/AI/calendar integrations.
+          </li>
+        </ul>
+
+        <h2>5. Advertising, Analytics & Third-Party Sharing</h2>
+        <p>
+          FocusFlow contains <strong>no advertisements</strong>, <strong>no third-party analytics
+          SDKs</strong>, and does not sell or rent user data.
+        </p>
+
+        <h2>6. Children's Privacy</h2>
+        <p>
+          FocusFlow is a general productivity application and is not directed at children under 13.
+        </p>
+
+        <h2>7. Data Deletion & Contact</h2>
+        <p>
+          You can delete all local and optional cloud data at any time by following our
+          <a href="./data-deletion" style="color: #818cf8; text-decoration: underline;">Data Deletion instructions</a>.
+          For privacy questions or support, open an issue at
+          <a
+            href="https://github.com/Abhi0049k/TodoApp/issues"
+            target="_blank"
+            rel="noopener noreferrer"
+            style="color: #818cf8; text-decoration: underline;"
+          >
+            github.com/Abhi0049k/TodoApp/issues
+          </a>.
+        </p>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div>FocusFlow · Privacy Policy</div>
+        <div class="footer-links">
+          <a href="./">Home</a>
+          <a href="./data-deletion">Data Deletion</a>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

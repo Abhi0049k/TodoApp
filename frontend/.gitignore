@@ -26,3 +26,9 @@ dist-ssr
 
 # Electron build output
 dist-electron
+
+# Local environment secrets (never commit)
+.env
+*.jks
+*.keystore
+release

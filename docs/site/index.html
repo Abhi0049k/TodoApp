@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FocusFlow — Local-First Task & Focus Manager for Windows, Android & macOS</title>
+    <meta
+      name="description"
+      content="FocusFlow is a local-first task and Pomodoro focus app with automatic midnight rollover, Android Focus Mode DND, Gemini AI task planning, and Desktop-to-Phone sync."
+    />
+    <link rel="icon" type="image/png" href="./app-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container nav-inner">
+        <a href="./" class="brand">
+          <img src="./app-icon.png" alt="FocusFlow icon" />
+          <span>FocusFlow</span>
+        </a>
+        <nav class="nav-links" aria-label="Primary navigation">
+          <a href="#lifecycles">Lifecycles</a>
+          <a href="#features">Features</a>
+          <a href="#download">Download</a>
+          <a href="./privacy">Privacy</a>
+        </nav>
+        <div class="nav-actions">
+          <a
+            href="https://github.com/Abhi0049k/TodoApp"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn btn-secondary btn-sm"
+          >
+            GitHub
+          </a>
+          <a id="nav-download-cta" href="#download" class="btn btn-primary btn-sm">
+            Download
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="container hero-grid">
+          <div>
+            <div class="eyebrow">
+              <span class="eyebrow-dot" aria-hidden="true"></span>
+              <span id="release-version-badge">Windows, Android & macOS · Local-First SQLite</span>
+            </div>
+            <h1>Your day resets at midnight. Your focus stays yours.</h1>
+            <p class="hero-sub">
+              FocusFlow separates today-only commitments from carry-over priorities and recurring
+              habits—with a built-in Focus Timer, Android DND mode, and instant Desktop-to-Phone sync.
+            </p>
+            <div class="hero-cta-row">
+              <a
+                id="hero-primary-cta"
+                href="https://github.com/Abhi0049k/TodoApp/releases/latest/download/FocusFlow-Setup.exe"
+                class="btn btn-primary"
+              >
+                Download for Windows (.exe)
+              </a>
+              <a href="#download" class="btn btn-secondary">All Platforms & Android</a>
+            </div>
+            <div class="hero-meta">
+              <span>Zero sign-up required</span>
+              <span>·</span>
+              <span>Local SQLite storage</span>
+              <span>·</span>
+              <span>Optional Wi-Fi QR & Cloud Sync</span>
+            </div>
+          </div>
+
+          <div class="preview-shell" aria-label="Interactive FocusFlow preview">
+            <div class="preview-chrome">
+              <div class="chrome-dots" aria-hidden="true">
+                <span></span><span></span><span></span>
+              </div>
+              <span class="mono">FocusFlow Desktop</span>
+              <span>Local DB</span>
+            </div>
+            <div class="preview-toolbar">
+              <span id="preview-day-label" class="preview-day">Today · Active Workspace</span>
+              <button id="simulate-rollover-btn" type="button" class="rollover-btn">
+                Simulate Midnight Rollover
+              </button>
+            </div>
+            <div id="preview-task-list" class="preview-list"></div>
+            <div class="preview-timer">
+              <div class="timer-readout">
+                <span id="preview-timer-clock" class="timer-clock">25:00</span>
+                <span class="timer-label">Pomodoro Focus</span>
+              </div>
+              <div class="timer-controls">
+                <button id="preview-timer-toggle" type="button" class="timer-btn">Start</button>
+                <button id="preview-timer-reset" type="button" class="timer-btn">Reset</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="lifecycles" class="section">
+        <div class="container">
+          <div class="section-header">
+            <div class="section-kicker">Midnight Rollover Engine</div>
+            <h2>Stop dragging yesterday's stale todo list into today.</h2>
+            <p>
+              Every task chooses one of three explicit lifecycles so midnight cleanup happens
+              automatically without losing what truly matters.
+            </p>
+          </div>
+          <div class="cards-3">
+            <article class="card">
+              <span class="lifecycle-tag pill-amber">Today Only</span>
+              <h3>Day-Bound Tasks</h3>
+              <p>
+                Time-sensitive chores and today's commitments expire cleanly into History & Missed
+                at midnight instead of haunting your queue forever.
+              </p>
+            </article>
+            <article class="card">
+              <span class="lifecycle-tag pill-sky">Carry-Over</span>
+              <h3>Persistent Priorities</h3>
+              <p>
+                Important work automatically rolls forward to tomorrow with a visible age badge
+                (<span class="mono">Carried 2d</span>) until you finish or archive it.
+              </p>
+            </article>
+            <article class="card">
+              <span class="lifecycle-tag pill-emerald">Daily & Recurring</span>
+              <h3>Habits with Streaks</h3>
+              <p>
+                Spawn fresh every morning, on weekdays (Mon–Fri), or on custom schedules with
+                built-in completion streak tracking.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="features" class="section">
+        <div class="container">
+          <div class="section-header">
+            <div class="section-kicker">Cross-Platform Workflow</div>
+            <h2>Built for deep focus on Windows and Android.</h2>
+            <p>
+              Runs offline on your device first, with optional pairing when you want desktop and
+              phone in lockstep.
+            </p>
+          </div>
+          <div class="cards-2">
+            <article class="card">
+              <h3>Desktop ↔ Android Live Sync</h3>
+              <p>
+                Scan a QR code or enter a 6-digit pairing code to sync over local Wi-Fi WebSockets—or
+                enable optional Supabase Cloud sync when working over 5G.
+              </p>
+            </article>
+            <article class="card">
+              <h3>Android Focus Mode & DND</h3>
+              <p>
+                Launch full-screen Focus Mode to silence distractions via Android Do Not Disturb and
+                control your timer directly from lock-screen notifications.
+              </p>
+            </article>
+            <article class="card">
+              <h3>Gemini AI Voice & Task Planner</h3>
+              <p>
+                Bring your own free Google AI Studio key to speak or type natural prompts that
+                create, prioritize, and time-block tasks directly in your database.
+              </p>
+            </article>
+            <article class="card">
+              <h3>Two-Way Google Calendar Sync</h3>
+              <p>
+                Pull meetings into Today's Schedule, convert calendar events into tasks, and push
+                time-blocked focus sessions back to Google Calendar.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="download" class="section">
+        <div class="container">
+          <div class="section-header">
+            <div class="section-kicker">Install FocusFlow</div>
+            <h2>Download for your devices.</h2>
+            <p>
+              Installer binaries are built directly from source via GitHub Actions and published on
+              GitHub Releases.
+            </p>
+          </div>
+
+          <div class="cards-3">
+            <article id="card-windows" class="download-card">
+              <div>
+                <div class="platform-head">
+                  <span class="platform-name">Windows</span>
+                  <span class="platform-badge">NSIS Installer (.exe)</span>
+                </div>
+                <p id="win-asset-meta" style="margin: 0.65rem 0 0.85rem; color: var(--text-secondary); font-size: 0.88rem;">
+                  Windows 10 / 11 (64-bit) · Desktop & Start Menu shortcuts
+                </p>
+                <ul class="download-notes">
+                  <li>System tray timer & background reminders</li>
+                  <li>Global quick capture (<span class="mono">Ctrl+Shift+Space</span>)</li>
+                  <li>Offline SQLite database + Wi-Fi sync server</li>
+                </ul>
+              </div>
+              <a
+                id="win-download-btn"
+                href="https://github.com/Abhi0049k/TodoApp/releases/latest/download/FocusFlow-Setup.exe"
+                class="btn btn-primary"
+              >
+                Download FocusFlow-Setup.exe
+              </a>
+            </article>
+
+            <article id="card-android" class="download-card">
+              <div>
+                <div class="platform-head">
+                  <span class="platform-name">Android</span>
+                  <span class="platform-badge">Play Store & APK</span>
+                </div>
+                <p id="android-asset-meta" style="margin: 0.65rem 0 0.85rem; color: var(--text-secondary); font-size: 0.88rem;">
+                  Android 7.0+ (API 24+) · Phone & Tablet
+                </p>
+                <ul class="download-notes">
+                  <li>Focus Mode with Do Not Disturb toggle</li>
+                  <li>QR code pairing with FocusFlow Desktop</li>
+                  <li>Lock-screen timer controls & reminders</li>
+                </ul>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 0.6rem;">
+                <a
+                  id="android-apk-btn"
+                  href="https://github.com/Abhi0049k/TodoApp/releases/latest/download/FocusFlow-Android.apk"
+                  class="btn btn-primary"
+                >
+                  Download Android APK
+                </a>
+                <a
+                  id="playstore-cta"
+                  href="#android-play-note"
+                  class="btn btn-secondary btn-sm"
+                >
+                  Google Play Store (Coming Soon)
+                </a>
+              </div>
+            </article>
+
+            <article id="card-macos" class="download-card">
+              <div>
+                <div class="platform-head">
+                  <span class="platform-name">macOS</span>
+                  <span class="platform-badge">Apple Disk Image (.dmg)</span>
+                </div>
+                <p id="mac-asset-meta" style="margin: 0.65rem 0 0.85rem; color: var(--text-secondary); font-size: 0.88rem;">
+                  macOS 12+ · Apple Silicon
+                </p>
+                <ul class="download-notes">
+                  <li>Live Menu Bar countdown timer</li>
+                  <li>Encrypted Keychain API key storage</li>
+                  <li>Bonjour automatic LAN phone discovery</li>
+                </ul>
+              </div>
+              <a
+                id="mac-download-btn"
+                href="https://github.com/Abhi0049k/TodoApp/releases/latest/download/FocusFlow-macOS.dmg"
+                class="btn btn-secondary"
+              >
+                Download FocusFlow.dmg
+              </a>
+            </article>
+          </div>
+
+          <div class="smartscreen-note">
+            <strong>Windows SmartScreen note:</strong> Because FocusFlow is an independent open-source
+            release, Windows may display <em>"Windows protected your PC"</em> on first launch until
+            Authenticode signing is enabled. Click <strong>More info</strong> →
+            <strong>Run anyway</strong>, or inspect every build workflow directly in our
+            <a
+              data-releases-fallback
+              href="https://github.com/Abhi0049k/TodoApp/releases"
+              target="_blank"
+              rel="noopener noreferrer"
+              style="text-decoration: underline;"
+            >
+              GitHub Releases
+            </a>
+            repository.
+          </div>
+
+          <p id="android-play-note" style="margin-top: 0.9rem; font-size: 0.85rem; color: var(--text-muted);">
+            Android Play Store package ID: <span class="mono">io.github.abhi0049k.focusflow</span>.
+            Need all release files including the Play Store <span class="mono">.aab</span> bundle?
+            Browse
+            <a
+              data-releases-fallback
+              href="https://github.com/Abhi0049k/TodoApp/releases"
+              target="_blank"
+              rel="noopener noreferrer"
+              style="color: var(--text-secondary); text-decoration: underline;"
+            >
+              GitHub Releases
+            </a>.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div>FocusFlow · Local-First Productivity</div>
+        <div class="footer-links">
+          <a href="./privacy">Privacy Policy</a>
+          <a href="./data-deletion">Data Deletion</a>
+          <a href="https://github.com/Abhi0049k/TodoApp" target="_blank" rel="noopener noreferrer">
+            Source Code
+          </a>
+        </div>
+      </div>
+    </footer>
+
+    <script src="./app.js" defer></script>
+  </body>
+</html>

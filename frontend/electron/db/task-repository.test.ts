@@ -172,4 +172,168 @@ describe('TaskRepository lifecycle and rollover engine', () => {
       }),
     ).toBe(false);
   });
+
+  it('shows expired recurring/day-bound and carried-forward tasks when viewing a past date', () => {
+    const pastDate = '2026-01-10';
+    const nextDate = '2026-01-11';
+
+    repo.createTask({
+      title: 'Missed habit',
+      lifecycle: 'recurring',
+      scheduledDate: pastDate,
+    });
+    repo.createTask({
+      title: 'Rolled carry-over',
+      lifecycle: 'carry_over',
+      scheduledDate: pastDate,
+    });
+
+    repo.runDailyRollover(nextDate);
+
+    // Viewing pastDate still shows both the expired habit and the carried-forward task
+    const pastView = repo.getTasksForDate(pastDate);
+    expect(pastView.some((t) => t.title === 'Missed habit' && t.status === 'expired')).toBe(true);
+    expect(
+      pastView.some((t) => t.title === 'Rolled carry-over' && t.scheduledDate === nextDate),
+    ).toBe(true);
+  });
+
+  it('revives and rolls forward an expired day-bound task when converted to carry_over', () => {
+    const pastDate = '2026-01-10';
+    const task = repo.createTask({
+      title: 'Prep session',
+      lifecycle: 'day_bound',
+      scheduledDate: pastDate,
+    });
+
+    repo.runDailyRollover('2026-01-11');
+    expect(repo.getTaskById(task.id)?.status).toBe('expired');
+
+    // Simulate TaskDetailDrawer sending the unchanged past scheduledDate alongside lifecycle:'carry_over'
+    const converted = repo.updateTask(task.id, {
+      lifecycle: 'carry_over',
+      scheduledDate: pastDate,
+    });
+    expect(converted.lifecycle).toBe('carry_over');
+    expect(converted.status).toBe('pending');
+    expect(converted.originalDate).toBe(pastDate);
+    expect(converted.scheduledDate > pastDate).toBe(true);
+  });
+
+  it('merges cloud updates with +00:00 timestamps over older Z timestamps', () => {
+    const task = repo.createTask({
+      title: 'Sync test task',
+      lifecycle: 'day_bound',
+      scheduledDate: '2026-12-01',
+    });
+    const newerCloudIso = new Date(Date.now() + 5000).toISOString().replace('Z', '+00:00');
+    repo.mergeCloudSnapshot({
+      tasks: [{ ...task, status: 'completed', updatedAt: newerCloudIso }],
+      recurringTemplates: [],
+      focusSessions: [],
+    });
+    expect(repo.getTaskById(task.id)?.status).toBe('completed');
+  });
+
+  it('computes 7-day dailyCompletedCounts in analytics', () => {
+    const day = '2026-11-30';
+    const t = repo.createTask({
+      title: 'Finish review',
+      lifecycle: 'day_bound',
+      scheduledDate: day,
+    });
+    repo.toggleTaskStatus(t.id);
+
+    const analytics = repo.getAnalytics('2026-12-01');
+    expect(analytics.dailyCompletedCounts).toHaveLength(7);
+    const nov30 = analytics.dailyCompletedCounts?.find((d) => d.date === day);
+    expect(nov30?.count).toBe(1);
+    expect(analytics.totalCompletedThisWeek).toBe(1);
+  });
+
+  it('clears scheduledStart and scheduledEnd to untimed and reopens completed tasks', () => {
+    const task = repo.createTask({
+      title: 'Timed task',
+      lifecycle: 'day_bound',
+      scheduledDate: '2026-12-04',
+      scheduledStart: '10:00',
+      scheduledEnd: '10:50',
+      estimatedMinutes: 50,
+    });
+    repo.updateTask(task.id, { status: 'completed' });
+    expect(repo.getTaskById(task.id)?.status).toBe('completed');
+
+    const updated = repo.updateTask(task.id, {
+      status: 'pending',
+      scheduledStart: null,
+      scheduledEnd: null,
+      notes: 'Moved to untimed',
+    });
+    expect(updated.status).toBe('pending');
+    expect(updated.completedAt).toBeNull();
+    expect(updated.scheduledStart).toBeNull();
+    expect(updated.scheduledEnd).toBeNull();
+    expect(updated.notes).toBe('Moved to untimed');
+  });
+
+  it('supports in_progress, sidelined, and cancelled statuses across updates, archive, and rollover', () => {
+    const inProgCarry = repo.createTask({
+      title: 'Carry-over in progress',
+      lifecycle: 'carry_over',
+      scheduledDate: '2026-12-01',
+    });
+    const inProgDayBound = repo.createTask({
+      title: 'Day-bound in progress',
+      lifecycle: 'day_bound',
+      scheduledDate: '2026-12-01',
+    });
+    const sidelinedTask = repo.createTask({
+      title: 'Sidelined idea',
+      lifecycle: 'carry_over',
+      scheduledDate: '2026-12-01',
+    });
+    const cancelledTask = repo.createTask({
+      title: 'Cancelled task',
+      lifecycle: 'day_bound',
+      scheduledDate: '2026-12-01',
+    });
+
+    repo.updateTask(inProgCarry.id, { status: 'in_progress' });
+    repo.updateTask(inProgDayBound.id, { status: 'in_progress' });
+    repo.updateTask(sidelinedTask.id, { status: 'sidelined' });
+    repo.updateTask(cancelledTask.id, { status: 'cancelled' });
+
+    // Completing then cancelling clears completedAt
+    repo.updateTask(cancelledTask.id, { status: 'completed' });
+    expect(repo.getTaskById(cancelledTask.id)?.completedAt).not.toBeNull();
+    const reCancelled = repo.updateTask(cancelledTask.id, { status: 'cancelled' });
+    expect(reCancelled.status).toBe('cancelled');
+    expect(reCancelled.completedAt).toBeNull();
+
+    // Rollover to next day
+    const summary = repo.runDailyRollover('2026-12-02');
+    expect(summary.carriedOverCount).toBe(1);
+    expect(summary.expiredCount).toBe(1);
+
+    // Carry-over in_progress rolls forward keeping in_progress
+    const rolled = repo.getTaskById(inProgCarry.id)!;
+    expect(rolled.scheduledDate).toBe('2026-12-02');
+    expect(rolled.status).toBe('in_progress');
+
+    // Day-bound in_progress expires
+    expect(repo.getTaskById(inProgDayBound.id)?.status).toBe('expired');
+
+    // Sidelined and cancelled stay untouched on original date
+    expect(repo.getTaskById(sidelinedTask.id)?.status).toBe('sidelined');
+    expect(repo.getTaskById(sidelinedTask.id)?.scheduledDate).toBe('2026-12-01');
+    expect(repo.getTaskById(cancelledTask.id)?.status).toBe('cancelled');
+    expect(repo.getTaskById(cancelledTask.id)?.scheduledDate).toBe('2026-12-01');
+
+    // Archive includes sidelined, cancelled, expired — excludes in_progress
+    const archiveIds = repo.getArchiveTasks().map((t) => t.id);
+    expect(archiveIds).toContain(sidelinedTask.id);
+    expect(archiveIds).toContain(cancelledTask.id);
+    expect(archiveIds).toContain(inProgDayBound.id);
+    expect(archiveIds).not.toContain(inProgCarry.id);
+  });
 });

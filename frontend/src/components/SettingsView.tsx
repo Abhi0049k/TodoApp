@@ -108,7 +108,7 @@ const SettingsView: FC<SettingsViewProps> = ({
               Gemini AI Assistant
             </h2>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-              Chat with Gemini 2.5 Flash to create, schedule, and prioritize tasks directly in FocusFlow.
+              Chat with Gemini Flash-Lite to create, schedule, and prioritize tasks directly in FocusFlow.
             </p>
           </div>
           <span
@@ -176,7 +176,7 @@ const SettingsView: FC<SettingsViewProps> = ({
               Google Calendar (Two-Way Sync)
             </h2>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-              Optional OAuth connection. Tokens are encrypted in your macOS Keychain via Electron safeStorage.
+              Optional OAuth connection. Tokens are encrypted in your system keychain via Electron safeStorage.
             </p>
           </div>
           <span

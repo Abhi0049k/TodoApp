@@ -223,6 +223,19 @@ export class TaskRepository {
   }
 
   public getTasksForDate(date: string): Task[] {
+    const today = getLocalDateString();
+    if (date < today) {
+      // Past date view: show completed, expired/missed (recurring & day-bound),
+      // AND carry-over tasks that were active on this date before rolling forward.
+      const rows = this.db.all<TaskRow>(
+        `SELECT * FROM tasks
+         WHERE scheduled_date = ?
+            OR (lifecycle = 'carry_over' AND original_date <= ? AND scheduled_date > ?)
+         ORDER BY is_top_three DESC, status ASC, priority ASC, created_at ASC`,
+        [date, date, date],
+      );
+      return this.hydrateTasks(rows);
+    }
     const rows = this.db.all<TaskRow>(
       `SELECT * FROM tasks
        WHERE scheduled_date = ? AND status != 'expired'
@@ -235,7 +248,7 @@ export class TaskRepository {
   public getUpcomingTasks(fromDate: string): Task[] {
     const rows = this.db.all<TaskRow>(
       `SELECT * FROM tasks
-       WHERE scheduled_date > ? AND status = 'pending'
+       WHERE scheduled_date > ? AND status IN ('pending', 'in_progress')
        ORDER BY scheduled_date ASC, priority ASC, created_at ASC`,
       [fromDate],
     );
@@ -245,7 +258,7 @@ export class TaskRepository {
   public getArchiveTasks(): Task[] {
     const rows = this.db.all<TaskRow>(
       `SELECT * FROM tasks
-       WHERE status IN ('completed', 'expired')
+       WHERE status IN ('completed', 'expired', 'cancelled', 'sidelined')
        ORDER BY updated_at DESC
        LIMIT 200`,
     );
@@ -313,13 +326,23 @@ export class TaskRepository {
       throw new Error(`Task not found: ${id}`);
     }
     const now = new Date().toISOString();
-    const nextStatus = input.status ?? existing.status;
-    const completedAt =
-      nextStatus === 'completed'
-        ? existing.completedAt ?? now
-        : nextStatus === 'pending'
-          ? null
-          : existing.completedAt;
+    const today = getLocalDateString();
+    const nextLifecycle = input.lifecycle ?? existing.lifecycle;
+    const convertingPastToCarryOver =
+      input.lifecycle === 'carry_over' &&
+      (existing.status === 'expired' ||
+        ((existing.status === 'pending' || existing.status === 'in_progress') &&
+          existing.scheduledDate < today));
+    const nextStatus =
+      input.status ?? (convertingPastToCarryOver ? 'pending' : existing.status);
+    const explicitDateChanged =
+      input.scheduledDate !== undefined && input.scheduledDate !== existing.scheduledDate;
+    const nextScheduledDate = explicitDateChanged
+      ? input.scheduledDate!
+      : convertingPastToCarryOver && existing.scheduledDate < today
+        ? today
+        : (input.scheduledDate ?? existing.scheduledDate);
+    const completedAt = nextStatus === 'completed' ? existing.completedAt ?? now : null;
 
     this.db.run(
       `UPDATE tasks SET
@@ -343,14 +366,14 @@ export class TaskRepository {
       [
         input.title !== undefined ? input.title.trim() : existing.title,
         input.notes !== undefined ? input.notes : existing.notes,
-        input.lifecycle ?? existing.lifecycle,
+        nextLifecycle,
         nextStatus,
         input.priority ?? existing.priority,
         input.category ?? existing.category,
         JSON.stringify(input.tags ?? existing.tags),
         input.estimatedMinutes ?? existing.estimatedMinutes,
         input.actualSeconds ?? existing.actualSeconds,
-        input.scheduledDate ?? existing.scheduledDate,
+        nextScheduledDate,
         input.scheduledStart !== undefined ? input.scheduledStart : existing.scheduledStart,
         input.scheduledEnd !== undefined ? input.scheduledEnd : existing.scheduledEnd,
         input.isTopThree !== undefined ? (input.isTopThree ? 1 : 0) : existing.isTopThree ? 1 : 0,
@@ -540,7 +563,7 @@ export class TaskRepository {
 
     const expiredRows = this.db.all<{ id: string }>(
       `SELECT id FROM tasks
-       WHERE status = 'pending'
+       WHERE status IN ('pending', 'in_progress')
          AND lifecycle IN ('day_bound', 'recurring')
          AND scheduled_date < ?`,
       [todayDate],
@@ -549,7 +572,7 @@ export class TaskRepository {
       this.db.run(
         `UPDATE tasks
          SET status = 'expired', is_top_three = 0, updated_at = ?
-         WHERE status = 'pending'
+         WHERE status IN ('pending', 'in_progress')
            AND lifecycle IN ('day_bound', 'recurring')
            AND scheduled_date < ?`,
         [now, todayDate],
@@ -558,7 +581,7 @@ export class TaskRepository {
 
     const carryRows = this.db.all<{ id: string }>(
       `SELECT id FROM tasks
-       WHERE status = 'pending'
+       WHERE status IN ('pending', 'in_progress')
          AND lifecycle = 'carry_over'
          AND scheduled_date < ?`,
       [todayDate],
@@ -567,7 +590,7 @@ export class TaskRepository {
       this.db.run(
         `UPDATE tasks
          SET scheduled_date = ?, is_top_three = 0, updated_at = ?
-         WHERE status = 'pending'
+         WHERE status IN ('pending', 'in_progress')
            AND lifecycle = 'carry_over'
            AND scheduled_date < ?`,
         [todayDate, now, todayDate],
@@ -859,6 +882,19 @@ export class TaskRepository {
       minutes: sessionMap.get(date) ?? 0,
     }));
 
+    const completedDayRows = this.db.all<{ day: string; cnt: number }>(
+      `SELECT scheduled_date as day, COUNT(*) as cnt
+       FROM tasks
+       WHERE status = 'completed' AND scheduled_date >= ? AND scheduled_date <= ?
+       GROUP BY scheduled_date`,
+      [startDate, todayDate],
+    );
+    const completedDayMap = new Map(completedDayRows.map((r) => [r.day, r.cnt]));
+    const dailyCompletedCounts = days.map((date) => ({
+      date,
+      count: completedDayMap.get(date) ?? 0,
+    }));
+
     const lifecycleCounts = this.db.all<{ lifecycle: TaskLifecycle; cnt: number }>(
       `SELECT lifecycle, COUNT(*) as cnt
        FROM tasks
@@ -900,6 +936,7 @@ export class TaskRepository {
 
     return {
       dailyFocusMinutes,
+      dailyCompletedCounts,
       completedByLifecycle,
       expiredDayBoundCount: expiredRow?.cnt ?? 0,
       totalCompletedThisWeek:
@@ -975,5 +1012,95 @@ export class TaskRepository {
         endedAt: r.ended_at,
       })),
     };
+  }
+
+  /**
+   * Merges newer cloud records from Supabase into local SQLite (Last-Write-Wins by updated_at).
+   */
+  public mergeCloudSnapshot(snapshot: {
+    tasks: Task[];
+    recurringTemplates: RecurringTemplate[];
+    focusSessions: FocusSession[];
+  }): void {
+    for (const task of snapshot.tasks) {
+      const local = this.getTaskById(task.id);
+      const cloudTs = Date.parse(task.updatedAt) || 0;
+      const localTs = local ? Date.parse(local.updatedAt) || 0 : -1;
+      if (!local || cloudTs > localTs) {
+        this.db.run(
+          `INSERT OR REPLACE INTO tasks (
+            id, title, notes, lifecycle, status, priority, category, tags,
+            estimated_minutes, actual_seconds, scheduled_date, original_date,
+            scheduled_start, scheduled_end, is_top_three, recurrence_rule,
+            recurrence_template_id, google_event_id, completed_at, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            task.id,
+            task.title,
+            task.notes,
+            task.lifecycle,
+            task.status,
+            task.priority,
+            task.category,
+            JSON.stringify(task.tags),
+            task.estimatedMinutes,
+            task.actualSeconds,
+            task.scheduledDate,
+            task.originalDate,
+            task.scheduledStart,
+            task.scheduledEnd,
+            task.isTopThree ? 1 : 0,
+            task.recurrenceRule,
+            task.recurrenceTemplateId,
+            task.googleEventId,
+            task.completedAt,
+            task.createdAt,
+            task.updatedAt,
+          ],
+        );
+        for (const sub of task.subtasks) {
+          this.db.run(
+            `INSERT OR REPLACE INTO subtasks (id, task_id, title, completed, sort_order)
+             VALUES (?, ?, ?, ?, ?)`,
+            [sub.id, sub.taskId, sub.title, sub.completed ? 1 : 0, sub.sortOrder],
+          );
+        }
+      }
+    }
+
+    for (const tpl of snapshot.recurringTemplates) {
+      this.db.run(
+        `INSERT OR IGNORE INTO recurring_templates (
+          id, title, notes, priority, category, tags, estimated_minutes,
+          scheduled_start, scheduled_end, cadence, days_of_week, active, streak, last_completed_date, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          tpl.id,
+          tpl.title,
+          tpl.notes,
+          tpl.priority,
+          tpl.category,
+          JSON.stringify(tpl.tags),
+          tpl.estimatedMinutes,
+          tpl.scheduledStart,
+          tpl.scheduledEnd,
+          tpl.cadence,
+          JSON.stringify(tpl.daysOfWeek),
+          tpl.active ? 1 : 0,
+          tpl.streak,
+          tpl.lastCompletedDate,
+          tpl.createdAt,
+        ],
+      );
+    }
+
+    for (const s of snapshot.focusSessions) {
+      this.db.run(
+        `INSERT OR IGNORE INTO focus_sessions (
+          id, task_id, task_title, mode, duration_seconds, date, started_at, ended_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [s.id, s.taskId, s.taskTitle, s.mode, s.durationSeconds, s.date, s.startedAt, s.endedAt],
+      );
+    }
   }
 }

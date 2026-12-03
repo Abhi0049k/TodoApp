@@ -1,3 +1,4 @@
+import { ChildProcess, spawn } from 'child_process';
 import crypto from 'crypto';
 import http from 'http';
 import os from 'os';
@@ -16,6 +17,7 @@ import {
 
 const SYNC_TOKEN_KEY = 'lan_sync_token_v1';
 const SYNC_CODE_KEY = 'lan_sync_code_v1';
+const DEVICE_ID_KEY = 'lan_device_id_v1';
 const DEFAULT_SYNC_PORT = 47891;
 
 function getLanIpAddress(): string {
@@ -61,10 +63,12 @@ function generatePairingCode(): string {
 export class LanSyncServer {
   private server: http.Server | null = null;
   private wss: WebSocketServer | null = null;
+  private bonjourProc: ChildProcess | null = null;
   private clients = new Set<WebSocket>();
   private port = DEFAULT_SYNC_PORT;
   private token = '';
   private pairingCode = '';
+  private deviceId = '';
 
   constructor(
     private readonly repo: TaskRepository,
@@ -77,13 +81,58 @@ export class LanSyncServer {
   private ensureCredentials(): void {
     const existingToken = this.repo.getRawSetting(SYNC_TOKEN_KEY);
     const existingCode = this.repo.getRawSetting(SYNC_CODE_KEY);
+    const existingDeviceId = this.repo.getRawSetting(DEVICE_ID_KEY);
     this.token = existingToken ?? crypto.randomBytes(24).toString('hex');
     this.pairingCode = existingCode ?? generatePairingCode();
+    this.deviceId = existingDeviceId ?? `ff-${crypto.randomBytes(6).toString('hex')}`;
     if (!existingToken) {
       this.repo.setRawSetting(SYNC_TOKEN_KEY, this.token);
     }
     if (!existingCode) {
       this.repo.setRawSetting(SYNC_CODE_KEY, this.pairingCode);
+    }
+    if (!existingDeviceId) {
+      this.repo.setRawSetting(DEVICE_ID_KEY, this.deviceId);
+    }
+  }
+
+  private startBonjourAdvertisement(): void {
+    this.stopBonjourAdvertisement();
+    if (process.platform !== 'darwin' || !this.port) {
+      return;
+    }
+    try {
+      const safeHost = os.hostname().replace(/[^a-zA-Z0-9-]/g, '-').slice(0, 32) || 'Mac';
+      const serviceName = `FocusFlow-${safeHost}`;
+      this.bonjourProc = spawn(
+        'dns-sd',
+        [
+          '-R',
+          serviceName,
+          '_focusflow._tcp',
+          'local',
+          String(this.port),
+          `deviceId=${this.deviceId}`,
+          `hostName=${os.hostname()}`,
+        ],
+        { stdio: 'ignore' },
+      );
+      this.bonjourProc.on('error', () => {
+        this.bonjourProc = null;
+      });
+    } catch {
+      this.bonjourProc = null;
+    }
+  }
+
+  private stopBonjourAdvertisement(): void {
+    if (this.bonjourProc) {
+      try {
+        this.bonjourProc.kill();
+      } catch {
+        // ignore
+      }
+      this.bonjourProc = null;
     }
   }
 
@@ -129,6 +178,7 @@ export class LanSyncServer {
           const addr = this.server?.address();
           if (addr && typeof addr === 'object') {
             this.port = addr.port;
+            this.startBonjourAdvertisement();
           }
         });
       }
@@ -138,11 +188,13 @@ export class LanSyncServer {
       const addr = this.server?.address();
       if (addr && typeof addr === 'object') {
         this.port = addr.port;
+        this.startBonjourAdvertisement();
       }
     });
   }
 
   public stop(): void {
+    this.stopBonjourAdvertisement();
     for (const ws of this.clients) {
       ws.close();
     }
@@ -180,6 +232,7 @@ export class LanSyncServer {
       token: this.token,
       code: this.pairingCode,
       hostName: os.hostname(),
+      deviceId: this.deviceId,
     });
     const qrDataUrl = await QRCode.toDataURL(qrPayload, {
       width: 240,
@@ -242,7 +295,12 @@ export class LanSyncServer {
     const url = new URL(req.url ?? '/', 'http://localhost');
 
     if (url.pathname === '/api/health') {
-      this.sendJson(res, 200, { ok: true, app: 'focusflow', hostName: os.hostname() });
+      this.sendJson(res, 200, {
+        ok: true,
+        app: 'focusflow',
+        hostName: os.hostname(),
+        deviceId: this.deviceId,
+      });
       return;
     }
 
@@ -255,6 +313,7 @@ export class LanSyncServer {
           ok: true,
           token: this.token,
           hostName: os.hostname(),
+          deviceId: this.deviceId,
         });
         return;
       }
@@ -402,6 +461,12 @@ export class LanSyncServer {
           String(params[2] ?? getLocalDateString()),
         );
         mutated = true;
+        break;
+      case 'transcribeAudio':
+        result = await this.gemini.transcribeAudio(
+          String(params[0] ?? ''),
+          String(params[1] ?? 'audio/webm'),
+        );
         break;
       default:
         throw new Error(`Unsupported RPC method: ${method}`);

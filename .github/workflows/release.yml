@@ -1,0 +1,166 @@
+name: Build & Release FocusFlow
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional tag name (e.g. v1.0.0) to also publish a GitHub Release'
+        required: false
+        default: ''
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run package:mac:dmg
+      - name: Create stable macOS DMG alias
+        run: |
+          DMG_FILE=$(ls release/*.dmg | head -n 1)
+          if [ -n "$DMG_FILE" ] && [ "$DMG_FILE" != "release/FocusFlow-macOS.dmg" ]; then
+            cp "$DMG_FILE" release/FocusFlow-macOS.dmg
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: focusflow-macos
+          path: frontend/release/*.dmg
+
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run package:win
+      - name: Create stable Windows installer alias
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path "release" -Filter "FocusFlow-Setup-*.exe" | Select-Object -First 1
+          if ($exe) {
+            Copy-Item $exe.FullName -Destination "release/FocusFlow-Setup.exe" -Force
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: focusflow-windows
+          path: frontend/release/*.exe
+
+  build-android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm run android:sync
+      - name: Configure Android signing & version
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          MANUAL_TAG: ${{ inputs.release_tag }}
+        run: |
+          RAW_TAG="${MANUAL_TAG:-${GITHUB_REF_NAME}}"
+          if [[ "$RAW_TAG" == v* ]]; then
+            VERSION_NAME="${RAW_TAG#v}"
+          else
+            VERSION_NAME="1.0.0"
+          fi
+          echo "FOCUSFLOW_VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_ENV"
+          echo "FOCUSFLOW_VERSION_CODE=${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "${RUNNER_TEMP}/upload-keystore.jks"
+            echo "FOCUSFLOW_KEYSTORE_PATH=${RUNNER_TEMP}/upload-keystore.jks" >> "$GITHUB_ENV"
+            echo "FOCUSFLOW_KEYSTORE_PASSWORD=${KEYSTORE_PASS}" >> "$GITHUB_ENV"
+            echo "FOCUSFLOW_KEY_ALIAS=${KEY_ALIAS}" >> "$GITHUB_ENV"
+            echo "FOCUSFLOW_KEY_PASSWORD=${KEY_PASS}" >> "$GITHUB_ENV"
+            echo "Signed Play Store release build enabled."
+          else
+            echo "ANDROID_KEYSTORE_BASE64 not set; building unsigned AAB/APK."
+          fi
+      - run: cd android && ./gradlew bundleRelease assembleRelease
+      - name: Collect Android AAB & APK artifacts
+        run: |
+          mkdir -p android-out
+          AAB_FILE=$(find android/app/build/outputs/bundle/release -name "*.aab" | head -n 1)
+          APK_FILE=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          if [ -n "$AAB_FILE" ]; then
+            cp "$AAB_FILE" android-out/FocusFlow-PlayStore.aab
+          fi
+          if [ -n "$APK_FILE" ]; then
+            cp "$APK_FILE" android-out/FocusFlow-Android.apk
+          fi
+          ls -lh android-out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: focusflow-android
+          path: frontend/android-out/*
+
+  build-ios:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run ios:sync
+      - run: xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -sdk iphonesimulator build CODE_SIGNING_ALLOWED=NO
+
+  publish-release:
+    needs: [build-macos, build-windows, build-android]
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag || github.ref_name }}
+          name: FocusFlow ${{ inputs.release_tag || github.ref_name }}
+          generate_release_notes: true
+          files: release-assets/*

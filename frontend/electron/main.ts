@@ -8,11 +8,13 @@ import {
   ipcMain,
   Menu,
   nativeImage,
+  nativeTheme,
   Notification,
   Tray,
 } from 'electron';
 import { LocalDatabase } from './db/database';
 import { getLocalDateString, TaskRepository } from './db/task-repository';
+import { computeScheduledEnd, parseTimeToMinutes } from './services/schedule-utils';
 import { GeminiAssistantService } from './services/gemini-ai';
 import { GoogleCalendarService } from './services/google-calendar';
 import { LanSyncServer } from './services/lan-sync-server';
@@ -43,15 +45,24 @@ function getAppIconPath(): string {
 }
 
 function createTrayIcon(): Electron.NativeImage {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 18 18">
-    <circle cx="9" cy="9" r="7" fill="none" stroke="black" stroke-width="1.6"/>
-    <path d="M6 9.2 L8.2 11.4 L12.4 6.8" fill="none" stroke="black" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-  </svg>`;
-  const img = nativeImage.createFromDataURL(
-    `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`,
-  );
-  img.setTemplateImage(true);
-  return img;
+  if (process.platform === 'darwin') {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 18 18">
+      <circle cx="9" cy="9" r="7" fill="none" stroke="black" stroke-width="1.6"/>
+      <path d="M6 9.2 L8.2 11.4 L12.4 6.8" fill="none" stroke="black" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>`;
+    const img = nativeImage.createFromDataURL(
+      `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`,
+    );
+    img.setTemplateImage(true);
+    return img;
+  }
+
+  // Windows & Linux system trays require raster PNG/ICO images rather than template SVGs
+  const iconPath = getAppIconPath();
+  if (fs.existsSync(iconPath)) {
+    return nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 });
+  }
+  return nativeImage.createEmpty();
 }
 
 function showMainWindow(): void {
@@ -111,9 +122,15 @@ function updateTrayMenu(timerState?: TrayTimerPayload): void {
     const prefix = timerState.isPaused ? '⏸ ' : '● ';
     const shortTitle =
       timerState.title.length > 18 ? `${timerState.title.slice(0, 17)}…` : timerState.title;
-    tray.setTitle(` ${prefix}${timerState.formattedTime} ${shortTitle}`);
+    if (process.platform === 'darwin') {
+      tray.setTitle(` ${prefix}${timerState.formattedTime} ${shortTitle}`);
+    }
+    tray.setToolTip(`FocusFlow · ${timerState.formattedTime} ${timerState.title}`);
   } else {
-    tray.setTitle('');
+    if (process.platform === 'darwin') {
+      tray.setTitle('');
+    }
+    tray.setToolTip('FocusFlow — Daily Task & Focus Manager');
   }
 }
 
@@ -121,12 +138,21 @@ function createTray(): void {
   tray = new Tray(createTrayIcon());
   tray.setToolTip('FocusFlow — Daily Task & Focus Manager');
   updateTrayMenu();
+  if (process.platform === 'win32') {
+    tray.on('click', () => showMainWindow());
+  }
   tray.on('double-click', () => showMainWindow());
 }
 
 function createMainWindow(): void {
   const iconPath = getAppIconPath();
   const appIcon = fs.existsSync(iconPath) ? nativeImage.createFromPath(iconPath) : undefined;
+  const theme = repo?.getSettings().theme ?? 'dark';
+  nativeTheme.themeSource = theme;
+
+  const isMac = process.platform === 'darwin';
+  const isWin = process.platform === 'win32';
+  const bg = theme === 'light' ? '#fafafa' : '#0c0d10';
 
   mainWindow = new BrowserWindow({
     width: 1320,
@@ -134,9 +160,23 @@ function createMainWindow(): void {
     minWidth: 960,
     minHeight: 640,
     icon: appIcon,
-    titleBarStyle: 'hiddenInset',
-    trafficLightPosition: { x: 16, y: 16 },
-    backgroundColor: '#0c0d10',
+    autoHideMenuBar: !isMac,
+    ...(isMac
+      ? {
+          titleBarStyle: 'hiddenInset' as const,
+          trafficLightPosition: { x: 16, y: 16 },
+        }
+      : isWin
+        ? {
+            titleBarStyle: 'hidden' as const,
+            titleBarOverlay: {
+              color: bg,
+              symbolColor: theme === 'light' ? '#18181b' : '#e4e4e7',
+              height: 36,
+            },
+          }
+        : {}),
+    backgroundColor: bg,
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -219,6 +259,94 @@ function startBackgroundSchedulers(): void {
 
   checkRollover();
   setInterval(checkRollover, 60_000);
+
+  // Task reminder notifications: alert 5 minutes before start and at start time
+  const firedReminders = new Set<string>();
+  const checkTaskReminders = () => {
+    if (!repo || !Notification.isSupported()) {
+      return;
+    }
+    const now = new Date();
+    const today = getLocalDateString(now);
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    const todayTasks = repo.getTasksForDate(today);
+
+    for (const task of todayTasks) {
+      if ((task.status !== 'pending' && task.status !== 'in_progress') || !task.scheduledStart) {
+        continue;
+      }
+      const match = /^(\d{1,2}):(\d{2})$/.exec(task.scheduledStart.trim());
+      if (!match) {
+        continue;
+      }
+      const startMin = Number(match[1]) * 60 + Number(match[2]);
+      const diff = startMin - nowMin;
+
+      if (diff === 5 || diff === 4) {
+        const key = `${today}:${task.id}:pre`;
+        if (!firedReminders.has(key)) {
+          firedReminders.add(key);
+          const n = new Notification({
+            title: `Upcoming in ${diff}m · ${task.scheduledStart}`,
+            body: task.title,
+          });
+          n.on('click', () => showMainWindow());
+          n.show();
+        }
+      } else if (diff === 0) {
+        const key = `${today}:${task.id}:start`;
+        if (!firedReminders.has(key)) {
+          firedReminders.add(key);
+          const n = new Notification({
+            title: `Starting now · ${task.scheduledStart}`,
+            body: task.title,
+          });
+          n.on('click', () => showMainWindow());
+          n.show();
+        }
+      }
+
+      // Near-end check-in: 2 minutes before scheduled end, ask if task is done
+      const endStr = computeScheduledEnd(
+        task.scheduledStart,
+        task.estimatedMinutes,
+        task.scheduledEnd,
+      );
+      const endMin = parseTimeToMinutes(endStr);
+      if (endMin !== null && endMin > startMin) {
+        const endDiff = endMin - nowMin;
+        if (endDiff >= 0 && endDiff <= 2) {
+          const endKey = `${today}:${task.id}:end`;
+          if (!firedReminders.has(endKey)) {
+            firedReminders.add(endKey);
+            const n = new Notification({
+              title: `Wrapping up · ${endStr}`,
+              body: `Did you finish "${task.title}"?`,
+              ...(process.platform === 'darwin'
+                ? {
+                    actions: [
+                      { type: 'button' as const, text: 'Yes, Mark Done' },
+                      { type: 'button' as const, text: 'Not Yet' },
+                    ],
+                  }
+                : {}),
+            });
+            n.on('action', (_evt, actionIndex) => {
+              if (actionIndex === 0 && repo) {
+                repo.updateTask(task.id, { status: 'completed' });
+                notifySyncedMutation();
+                mainWindow?.webContents.send('app:remote-sync-update');
+              }
+            });
+            n.on('click', () => showMainWindow());
+            n.show();
+          }
+        }
+      }
+    }
+  };
+  checkTaskReminders();
+  setInterval(checkTaskReminders, 30_000);
 
   setInterval(() => {
     if (!repo || !gcal) {
@@ -339,6 +467,7 @@ function registerIpcHandlers(): void {
   ipcMain.handle('gemini:clearKey', () => {
     gemini!.clearApiKey();
   });
+  ipcMain.handle('gemini:getKeyForSync', () => gemini!.getApiKey());
   ipcMain.handle(
     'gemini:chat',
     (
@@ -348,10 +477,29 @@ function registerIpcHandlers(): void {
       todayDate: string,
     ) => gemini!.chat(message, history, todayDate),
   );
+  ipcMain.handle(
+    'gemini:transcribeAudio',
+    (_e, audioBase64: string, mimeType: string) =>
+      gemini!.transcribeAudio(audioBase64, mimeType),
+  );
 
-  // Phone LAN Sync
+  // Phone LAN Sync & Cloud Merge
   ipcMain.handle('sync:getInfo', () => lanSync!.getSyncInfo());
   ipcMain.handle('sync:regenerate', () => lanSync!.regeneratePairing());
+  ipcMain.handle(
+    'sync:mergeCloud',
+    (
+      _e,
+      snapshot: {
+        tasks: import('./types').Task[];
+        recurringTemplates: import('./types').RecurringTemplate[];
+        focusSessions: import('./types').FocusSession[];
+      },
+    ) => {
+      repo!.mergeCloudSnapshot(snapshot);
+    },
+  );
+  ipcMain.handle('sync:exportLocal', () => repo!.exportAllData());
 
   ipcMain.handle('settings:get', () => ({
     ...repo!.getSettings(),
@@ -364,6 +512,18 @@ function registerIpcHandlers(): void {
     }
     if (partial.globalShortcut !== undefined) {
       registerGlobalShortcut(updated.globalShortcut);
+    }
+    if (partial.theme !== undefined) {
+      nativeTheme.themeSource = updated.theme;
+      const bg = updated.theme === 'light' ? '#fafafa' : '#0c0d10';
+      mainWindow?.setBackgroundColor(bg);
+      if (process.platform === 'win32') {
+        mainWindow?.setTitleBarOverlay({
+          color: bg,
+          symbolColor: updated.theme === 'light' ? '#18181b' : '#e4e4e7',
+          height: 36,
+        });
+      }
     }
     return { ...updated, geminiConfigured: gemini!.hasApiKey() };
   });
@@ -405,44 +565,65 @@ function registerIpcHandlers(): void {
   });
 }
 
-app.whenReady().then(async () => {
-  app.setName('FocusFlow');
-  const dbPath = path.join(app.getPath('userData'), 'focusflow.db');
-  db = await LocalDatabase.open(dbPath);
-  repo = new TaskRepository(db);
-  gcal = new GoogleCalendarService(repo, () => {
-    lanSync?.broadcastDataChanged();
-    mainWindow?.webContents.send('app:remote-sync-update');
-  });
-  gemini = new GeminiAssistantService(repo, () => {
-    lanSync?.broadcastDataChanged();
-  });
-  lanSync = new LanSyncServer(repo, gemini, () => {
-    mainWindow?.webContents.send('app:remote-sync-update');
-  });
-  lanSync.start();
+const gotTheLock = app.requestSingleInstanceLock();
 
-  registerIpcHandlers();
-  createTray();
-  createMainWindow();
-
-  const settings = repo.getSettings();
-  applyLaunchAtLogin(settings.launchAtLogin);
-  registerGlobalShortcut(settings.globalShortcut);
-  startBackgroundSchedulers();
-
-  app.on('activate', () => {
+if (!gotTheLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
     showMainWindow();
   });
-});
 
-app.on('before-quit', () => {
-  isQuitting = true;
-  globalShortcut.unregisterAll();
-  lanSync?.stop();
-  db?.close();
-});
+  app.whenReady().then(async () => {
+    app.setName('FocusFlow');
+    if (process.platform === 'win32') {
+      app.setAppUserModelId('com.focusflow.app');
+    }
+    const dbPath = path.join(app.getPath('userData'), 'focusflow.db');
+    db = await LocalDatabase.open(dbPath);
+    repo = new TaskRepository(db);
+    gcal = new GoogleCalendarService(repo, () => {
+      lanSync?.broadcastDataChanged();
+      mainWindow?.webContents.send('app:remote-sync-update');
+    });
+    gemini = new GeminiAssistantService(
+      repo,
+      () => {
+        lanSync?.broadcastDataChanged();
+      },
+      async (date: string) => {
+        if (repo?.getSettings().googleConnected && gcal) {
+          await gcal.syncDate(date);
+        }
+      },
+    );
+    lanSync = new LanSyncServer(repo, gemini, () => {
+      mainWindow?.webContents.send('app:remote-sync-update');
+    });
+    lanSync.start();
 
-app.on('window-all-closed', () => {
-  // Keep running in tray until explicitly quit
-});
+    registerIpcHandlers();
+    createTray();
+    createMainWindow();
+
+    const settings = repo.getSettings();
+    applyLaunchAtLogin(settings.launchAtLogin);
+    registerGlobalShortcut(settings.globalShortcut);
+    startBackgroundSchedulers();
+
+    app.on('activate', () => {
+      showMainWindow();
+    });
+  });
+
+  app.on('before-quit', () => {
+    isQuitting = true;
+    globalShortcut.unregisterAll();
+    lanSync?.stop();
+    db?.close();
+  });
+
+  app.on('window-all-closed', () => {
+    // Keep running in tray until explicitly quit
+  });
+}

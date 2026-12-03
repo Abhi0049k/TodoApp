@@ -52,14 +52,19 @@ const api: DesktopApi = {
 
   saveGeminiApiKey: (apiKey: string) => ipcRenderer.invoke('gemini:saveKey', apiKey),
   clearGeminiApiKey: () => ipcRenderer.invoke('gemini:clearKey'),
+  getGeminiApiKeyForSync: () => ipcRenderer.invoke('gemini:getKeyForSync'),
   chatWithGemini: (
     message: string,
     history: { role: 'user' | 'assistant'; text: string }[],
     todayDate: string,
   ) => ipcRenderer.invoke('gemini:chat', message, history, todayDate),
+  transcribeAudio: (audioBase64: string, mimeType: string) =>
+    ipcRenderer.invoke('gemini:transcribeAudio', audioBase64, mimeType),
 
   getPhoneSyncInfo: () => ipcRenderer.invoke('sync:getInfo'),
   regeneratePairingCode: () => ipcRenderer.invoke('sync:regenerate'),
+  mergeCloudSnapshot: (snapshot) => ipcRenderer.invoke('sync:mergeCloud', snapshot),
+  exportAllLocalData: () => ipcRenderer.invoke('sync:exportLocal'),
 
   getSettings: () => ipcRenderer.invoke('settings:get'),
   updateSettings: (partial: Partial<AppSettings>) => ipcRenderer.invoke('settings:update', partial),

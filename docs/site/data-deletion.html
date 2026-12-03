@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Data Deletion — FocusFlow</title>
+    <link rel="icon" type="image/png" href="./app-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container nav-inner">
+        <a href="./" class="brand">
+          <img src="./app-icon.png" alt="FocusFlow icon" />
+          <span>FocusFlow</span>
+        </a>
+        <nav class="nav-links" aria-label="Primary navigation">
+          <a href="./">Home</a>
+          <a href="./#download">Download</a>
+          <a href="./privacy">Privacy Policy</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="container legal-main">
+      <h1>Account & Data Deletion</h1>
+      <p class="legal-updated">FocusFlow · Package ID: io.github.abhi0049k.focusflow</p>
+
+      <div class="legal-card">
+        <h2>1. No Central FocusFlow Account</h2>
+        <p>
+          FocusFlow does not create or store user accounts on developer-operated servers. All tasks,
+          recurring templates, and focus logs live locally on your device unless you explicitly
+          configure your own optional Supabase workspace.
+        </p>
+
+        <h2>2. Deleting On-Device Data (Android & Desktop)</h2>
+        <ul>
+          <li>
+            <strong>Android:</strong> Open <em>Android Settings → Apps → FocusFlow → Storage &amp;
+            cache → Clear storage</em>, or uninstall the FocusFlow app. This permanently erases
+            all locally stored tasks, focus history, and pairing tokens.
+          </li>
+          <li>
+            <strong>Windows / macOS Desktop:</strong> Quit FocusFlow and delete the
+            <code class="mono">focusflow.db</code> file inside your OS application data directory
+            (<code class="mono">%APPDATA%\FocusFlow\</code> on Windows,
+            <code class="mono">~/Library/Application Support/FocusFlow/</code> on macOS).
+          </li>
+        </ul>
+
+        <h2>3. Deleting Optional Cloud & Integration Data</h2>
+        <ul>
+          <li>
+            <strong>Supabase Cloud Sync (if enabled):</strong> Unlink the workspace in
+            <em>Settings / Phone Sync</em> and delete rows matching your
+            <code class="mono">workspace_id</code> in your Supabase project's tables
+            (<code class="mono">tasks</code>, <code class="mono">subtasks</code>,
+            <code class="mono">recurring_templates</code>, <code class="mono">focus_sessions</code>,
+            <code class="mono">calendar_events</code>, <code class="mono">workspace_config</code>).
+          </li>
+          <li>
+            <strong>Google Calendar OAuth:</strong> Click <em>Disconnect</em> inside FocusFlow
+            Settings and optionally revoke access from your Google Account Security permissions page.
+          </li>
+          <li>
+            <strong>Gemini API Key:</strong> Clear your API key in FocusFlow <em>Settings → Gemini AI</em>.
+          </li>
+        </ul>
+
+        <h2>4. Assistance</h2>
+        <p>
+          If you need help removing data or verifying deletion, contact us via
+          <a
+            href="https://github.com/Abhi0049k/TodoApp/issues"
+            target="_blank"
+            rel="noopener noreferrer"
+            style="color: #818cf8; text-decoration: underline;"
+          >
+            github.com/Abhi0049k/TodoApp/issues
+          </a>.
+        </p>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div>FocusFlow · Data Deletion</div>
+        <div class="footer-links">
+          <a href="./">Home</a>
+          <a href="./privacy">Privacy Policy</a>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

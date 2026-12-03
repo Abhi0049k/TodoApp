@@ -1,11 +1,14 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'com.focusflow.app',
+  appId: 'io.github.abhi0049k.focusflow',
   appName: 'FocusFlow',
   webDir: 'dist',
+  ios: {
+    contentInset: 'never',
+  },
   server: {
-    // Allow HTTP LAN sync to your Mac desktop app on local Wi-Fi
+    // Allow HTTP LAN sync to your desktop app on local Wi-Fi
     cleartext: true,
     androidScheme: 'http',
   },

@@ -1,11 +1,26 @@
 import { FC, FormEvent, useEffect, useState } from 'react';
-import { CalendarPlus, Check, Play, Plus, Trash2, X } from 'lucide-react';
-import { Task, TaskLifecycle, TaskPriority, UpdateTaskInput } from 'shared/types';
-import { formatMinutesShort } from 'utils/task-parser';
+import {
+  AlertTriangle,
+  CalendarPlus,
+  Check,
+  Circle,
+  Pause,
+  Play,
+  PlayCircle,
+  Plus,
+  Trash2,
+  X,
+  XCircle,
+} from 'lucide-react';
+import { Task, TaskLifecycle, TaskPriority, TaskStatus, UpdateTaskInput } from 'shared/types';
+import { computeScheduledEnd, findScheduleConflicts, parseTimeToMinutes } from 'utils/schedule-utils';
+import { formatMinutesShort, getTodayDateString } from 'utils/task-parser';
+import { SELECTABLE_TASK_STATUSES } from 'utils/task-status';
 
 interface TaskDetailDrawerProps {
   task: Task | null;
   googleConnected: boolean;
+  dayTasks?: Task[];
   onClose: () => void;
   onUpdate: (id: string, input: UpdateTaskInput) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
@@ -19,6 +34,7 @@ interface TaskDetailDrawerProps {
 const TaskDetailDrawer: FC<TaskDetailDrawerProps> = ({
   task,
   googleConnected,
+  dayTasks = [],
   onClose,
   onUpdate,
   onDelete,
@@ -30,6 +46,7 @@ const TaskDetailDrawer: FC<TaskDetailDrawerProps> = ({
 }) => {
   const [title, setTitle] = useState('');
   const [notes, setNotes] = useState('');
+  const [status, setStatus] = useState<TaskStatus>('pending');
   const [lifecycle, setLifecycle] = useState<TaskLifecycle>('day_bound');
   const [priority, setPriority] = useState<TaskPriority>(2);
   const [estimatedMinutes, setEstimatedMinutes] = useState(30);
@@ -45,6 +62,7 @@ const TaskDetailDrawer: FC<TaskDetailDrawerProps> = ({
     if (!task) return;
     setTitle(task.title);
     setNotes(task.notes);
+    setStatus(task.status);
     setLifecycle(task.lifecycle);
     setPriority(task.priority);
     setEstimatedMinutes(task.estimatedMinutes);
@@ -153,6 +171,66 @@ const TaskDetailDrawer: FC<TaskDetailDrawerProps> = ({
               onBlur={handleSave}
               className="w-full bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 focus:border-indigo-500 rounded-lg px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 outline-none"
             />
+          </div>
+
+          {/* Task Status */}
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="block text-[11px] uppercase tracking-wider text-zinc-500">
+                Status
+              </label>
+              {status === 'expired' && (
+                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30">
+                  Expired
+                </span>
+              )}
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {SELECTABLE_TASK_STATUSES.map((opt) => {
+                const isSelected = status === opt.id;
+                const iconMap = {
+                  pending: Circle,
+                  in_progress: PlayCircle,
+                  completed: Check,
+                  sidelined: Pause,
+                  cancelled: XCircle,
+                } as const;
+                const activeStyleMap = {
+                  pending:
+                    'bg-zinc-200/80 dark:bg-zinc-800 border-zinc-400 dark:border-zinc-600 text-zinc-900 dark:text-zinc-100',
+                  in_progress:
+                    'bg-sky-500/15 border-sky-500/50 text-sky-700 dark:text-sky-200',
+                  completed:
+                    'bg-emerald-500/15 border-emerald-500/50 text-emerald-700 dark:text-emerald-200',
+                  sidelined:
+                    'bg-violet-500/15 border-violet-500/50 text-violet-700 dark:text-violet-200',
+                  cancelled:
+                    'bg-rose-500/15 border-rose-500/50 text-rose-700 dark:text-rose-200',
+                } as const;
+                const Icon = iconMap[opt.id];
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setStatus(opt.id);
+                      void onUpdate(task.id, { status: opt.id });
+                    }}
+                    className={`p-2 rounded-lg border text-left transition-colors ${
+                      isSelected
+                        ? activeStyleMap[opt.id]
+                        : 'bg-zinc-50 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-zinc-700'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 text-xs font-semibold">
+                      <Icon className="w-3.5 h-3.5 shrink-0" />
+                      <span>{opt.label}</span>
+                    </div>
+                    <div className="text-[10px] opacity-70 mt-0.5">{opt.hint}</div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Lifecycle Behavior */}
@@ -279,6 +357,48 @@ const TaskDetailDrawer: FC<TaskDetailDrawerProps> = ({
               />
             </div>
           </div>
+
+          {/* Live Schedule Clash Warning (only for upcoming/ongoing slots — still allows saving) */}
+          {(() => {
+            const endComputed = computeScheduledEnd(
+              scheduledStart,
+              estimatedMinutes,
+              scheduledEnd || null,
+            );
+            const endMin = parseTimeToMinutes(endComputed);
+            if (!scheduledStart || !endComputed || endMin === null || scheduledDate !== task.scheduledDate) {
+              return null;
+            }
+            const todayStr = getTodayDateString();
+            const now = new Date();
+            const currentMin = now.getHours() * 60 + now.getMinutes();
+            if (scheduledDate < todayStr || (scheduledDate === todayStr && endMin <= currentMin)) {
+              return null;
+            }
+            const liveConflicts = findScheduleConflicts(
+              scheduledStart,
+              endComputed,
+              dayTasks,
+              [],
+              task.id,
+            );
+            if (liveConflicts.length === 0) {
+              return null;
+            }
+            return (
+              <div className="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-600 dark:text-rose-300">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <div className="space-y-0.5">
+                  <p className="font-semibold">Time clash detected:</p>
+                  {liveConflicts.map((c, idx) => (
+                    <p key={`${c.title}-${idx}`} className="text-[11px]">
+                      • {c.title} ({c.start}–{c.end})
+                    </p>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Tracked Time Info */}
           <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-zinc-100 dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800/80 text-xs text-zinc-500 dark:text-zinc-400">

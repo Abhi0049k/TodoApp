@@ -2,6 +2,7 @@ import { FC } from 'react';
 import { ArrowRightCircle, CheckCircle2, Clock, Flame, Moon, X } from 'lucide-react';
 import { FocusSession, Task } from 'shared/types';
 import { formatMinutesShort } from 'utils/task-parser';
+import { isActiveTaskStatus } from 'utils/task-status';
 
 interface ShutdownModalProps {
   open: boolean;
@@ -24,10 +25,10 @@ const ShutdownModal: FC<ShutdownModalProps> = ({
 
   const completed = tasks.filter((t) => t.status === 'completed');
   const pendingDayBound = tasks.filter(
-    (t) => t.status === 'pending' && t.lifecycle === 'day_bound',
+    (t) => isActiveTaskStatus(t.status) && t.lifecycle === 'day_bound',
   );
   const pendingCarryOver = tasks.filter(
-    (t) => t.status === 'pending' && t.lifecycle === 'carry_over',
+    (t) => isActiveTaskStatus(t.status) && t.lifecycle === 'carry_over',
   );
   const focusMinutes = Math.round(
     focusSessions.reduce((sum, s) => sum + s.durationSeconds, 0) / 60,

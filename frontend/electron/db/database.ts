@@ -8,6 +8,17 @@ function getSqlJs(): Promise<SqlJsStatic> {
   if (!sqlPromise) {
     sqlPromise = initSqlJs({
       locateFile: (file: string) => {
+        const unpacked = path.join(
+          process.resourcesPath ?? '',
+          'app.asar.unpacked',
+          'node_modules',
+          'sql.js',
+          'dist',
+          file,
+        );
+        if (fs.existsSync(unpacked)) {
+          return unpacked;
+        }
         const localWasm = path.join(__dirname, '..', '..', 'node_modules', 'sql.js', 'dist', file);
         if (fs.existsSync(localWasm)) {
           return localWasm;

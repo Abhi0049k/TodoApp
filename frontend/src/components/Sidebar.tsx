@@ -13,13 +13,22 @@ import {
 } from 'lucide-react';
 import { AppSettings } from 'shared/types';
 
-export type NavTab = 'today' | 'recurring' | 'archive' | 'analytics' | 'ai' | 'sync' | 'settings';
+export type NavTab =
+  | 'today'
+  | 'calendar'
+  | 'recurring'
+  | 'archive'
+  | 'analytics'
+  | 'ai'
+  | 'sync'
+  | 'settings';
 
 interface SidebarProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
   onOpenCommandPalette: () => void;
   onOpenShutdown: () => void;
+  onEnterFocusMode: () => void;
   onToggleTheme: () => void;
   todayPendingCount: number;
   settings: AppSettings;
@@ -30,12 +39,14 @@ const Sidebar: FC<SidebarProps> = ({
   onSelectTab,
   onOpenCommandPalette,
   onOpenShutdown,
+  onEnterFocusMode,
   onToggleTheme,
   todayPendingCount,
   settings,
 }) => {
   const navItems: { id: NavTab; label: string; icon: typeof Sun; badge?: number }[] = [
     { id: 'today', label: 'Today', icon: Sun, badge: todayPendingCount || undefined },
+    { id: 'calendar', label: 'Calendar', icon: Calendar },
     { id: 'recurring', label: 'Daily & Recurring', icon: Repeat },
     { id: 'archive', label: 'History & Missed', icon: Archive },
     { id: 'analytics', label: 'Focus Insights', icon: BarChart3 },
@@ -46,18 +57,25 @@ const Sidebar: FC<SidebarProps> = ({
 
   const mobileNavItems = [
     { id: 'today' as NavTab, label: 'Today', icon: Sun },
+    { id: 'calendar' as NavTab, label: 'Calendar', icon: Calendar },
     { id: 'ai' as NavTab, label: 'Gemini', icon: Sparkles },
-    { id: 'recurring' as NavTab, label: 'Habits', icon: Repeat },
     { id: 'sync' as NavTab, label: 'Sync', icon: Smartphone },
     { id: 'settings' as NavTab, label: 'Settings', icon: Settings },
   ];
+
+  const isMacDesktop =
+    typeof navigator !== 'undefined' && /mac/i.test(navigator.platform || navigator.userAgent);
 
   return (
     <>
       {/* Desktop Sidebar */}
       <aside className="hidden md:flex w-60 shrink-0 bg-white dark:bg-[#12141a] border-r border-zinc-200 dark:border-zinc-800/80 flex-col select-none">
         {/* macOS traffic light safe drag region */}
-        <div className="h-12 drag-region flex items-center justify-between pl-20 pr-3 border-b border-zinc-200 dark:border-zinc-800/60">
+        <div
+          className={`h-12 drag-region flex items-center justify-between ${
+            isMacDesktop ? 'pl-20' : 'pl-4'
+          } pr-3 border-b border-zinc-200 dark:border-zinc-800/60`}
+        >
           <div className="flex items-center gap-2 no-drag">
             <img
               src="./app-icon.png"
@@ -94,7 +112,7 @@ const Sidebar: FC<SidebarProps> = ({
               Quick capture...
             </span>
             <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-white dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 rounded border border-zinc-200 dark:border-zinc-700">
-              ⌘K
+              {isMacDesktop ? '⌘K' : 'Ctrl+K'}
             </kbd>
           </button>
         </div>
@@ -129,8 +147,17 @@ const Sidebar: FC<SidebarProps> = ({
           })}
         </nav>
 
-        {/* Bottom Status & Shutdown Ritual */}
+        {/* Bottom Status & Focus Mode / Shutdown Ritual */}
         <div className="p-3 space-y-2 border-t border-zinc-200 dark:border-zinc-800/70">
+          <button
+            type="button"
+            onClick={onEnterFocusMode}
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-semibold transition-colors"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            Enter Focus Mode
+          </button>
+
           <button
             type="button"
             onClick={onOpenShutdown}
@@ -160,8 +187,8 @@ const Sidebar: FC<SidebarProps> = ({
         </div>
       </aside>
 
-      {/* Mobile / Android Bottom Navigation Bar */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white dark:bg-[#12141a] border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-around py-2 px-1">
+      {/* Mobile / iOS & Android Bottom Navigation Bar */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white dark:bg-[#12141a] border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-around pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] px-1">
         {mobileNavItems.map((item) => {
           const Icon = item.icon;
           const active = activeTab === item.id;
